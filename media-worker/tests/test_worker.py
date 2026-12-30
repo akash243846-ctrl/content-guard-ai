@@ -1,0 +1,665 @@
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings, get_settings
+from app.main import app
+from app.video_processor import ExtractedFrame, VideoMetadata
+
+
+@pytest.fixture
+def test_settings(tmp_path: Path) -> Settings:
+    return Settings(
+        supabase_url="https://exampleproj.supabase.co",
+        supabase_service_role_key="service-role-test-key",
+        media_worker_secret="super-secret-worker-token",
+        temp_work_dir=str(tmp_path),
+    )
+
+
+@pytest.fixture
+def client(test_settings: Settings):
+    app.dependency_overrides[get_settings] = lambda: test_settings
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+def test_health_endpoint(client: TestClient, test_settings: Settings):
+    with patch("app.main.get_settings", return_value=test_settings):
+        res = client.get("/health")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["service"] == "contentguard-media-worker"
+    assert body["supabase_configured"] is True
+
+
+def test_process_video_rejects_missing_or_invalid_secret(client: TestClient):
+    payload = {
+        "content_id": str(uuid4()),
+        "user_id": str(uuid4()),
+        "signed_url": "https://exampleproj.supabase.co/storage/v1/object/sign/original-media/u/c/v.mp4?token=abc",
+    }
+
+    res_missing = client.post("/process-video", json=payload)
+    assert res_missing.status_code == 401
+
+    res_wrong = client.post(
+        "/process-video",
+        json=payload,
+        headers={"X-Media-Worker-Secret": "wrong-secret"},
+    )
+    assert res_wrong.status_code == 401
+
+
+def test_process_video_rejects_non_supabase_signed_url_host(client: TestClient):
+    payload = {
+        "content_id": str(uuid4()),
+        "user_id": str(uuid4()),
+        "signed_url": "https://evil.example.com/storage/v1/object/sign/original-media/u/c/v.mp4?token=abc",
+    }
+    res = client.post(
+        "/process-video",
+        json=payload,
+        headers={"X-Media-Worker-Secret": "super-secret-worker-token"},
+    )
+    assert res.status_code == 422
+    assert "host" in res.json()["detail"].lower()
+
+
+def test_process_video_rejects_http_and_private_ip_ssrf(client: TestClient):
+    payload = {
+        "content_id": str(uuid4()),
+        "user_id": str(uuid4()),
+        "signed_url": "http://169.254.169.254/latest/meta-data/?token=abc",
+    }
+    res = client.post(
+        "/process-video",
+        json=payload,
+        headers={"X-Media-Worker-Secret": "super-secret-worker-token"},
+    )
+    assert res.status_code == 422
+
+
+def test_process_video_success_with_frames_and_audio_and_cleanup(
+    client: TestClient,
+    tmp_path: Path,
+):
+    content_id = uuid4()
+    user_id = uuid4()
+    signed_input = f"https://exampleproj.supabase.co/storage/v1/object/sign/original-media/{user_id}/{content_id}/clip.mp4?token=validtoken"
+
+    async def fake_download(url: str, dest: Path, settings: Settings):
+        dest.write_bytes(b"fake-mp4-data")
+        return dest
+
+    async def fake_extract_frames(
+        video_path: Path,
+        frames_dir: Path,
+        interval_seconds: float,
+        settings: Settings,
+        timeout_seconds: float,
+    ):
+        frames_dir.mkdir(parents=True, exist_ok=True)
+        f1 = frames_dir / "frame_0001.jpg"
+        f2 = frames_dir / "frame_0002.jpg"
+        f1.write_bytes(b"jpg1")
+        f2.write_bytes(b"jpg2")
+        return [
+            ExtractedFrame(file_path=f1, timestamp_seconds=0),
+            ExtractedFrame(file_path=f2, timestamp_seconds=1),
+        ]
+
+    async def fake_extract_audio(
+        video_path: Path,
+        audio_path: Path,
+        has_audio: bool,
+        settings: Settings,
+        timeout_seconds: float,
+    ):
+        audio_path.parent.mkdir(parents=True, exist_ok=True)
+        audio_path.write_bytes(b"RIFFwavdata")
+        return audio_path
+
+    async def fake_upload_and_sign(
+        client,
+        bucket: str,
+        storage_path: str,
+        local_file: Path,
+        content_type: str,
+        signed_url_expiry_seconds: int,
+    ):
+        return f"https://exampleproj.supabase.co/storage/v1/object/sign/{bucket}/{storage_path}?token=out"
+
+    with (
+        patch("app.main.get_supabase_client", return_value=MagicMock()),
+        patch(
+            "app.main.verify_content_ownership",
+            new=AsyncMock(return_value={"id": str(content_id), "user_id": str(user_id), "content_type": "video"}),
+        ),
+        patch("app.main.download_video_with_limits", side_effect=fake_download),
+        patch(
+            "app.main.probe_video_metadata",
+            new=AsyncMock(
+                return_value=VideoMetadata(
+                    duration_seconds=2.0,
+                    has_audio=True,
+                    video_codec="h264",
+                    format_name="mov,mp4,m4a,3gp,3g2,mj2",
+                    width=1280,
+                    height=720,
+                )
+            ),
+        ),
+        patch("app.main.extract_video_frames", side_effect=fake_extract_frames),
+        patch("app.main.extract_audio_track", side_effect=fake_extract_audio),
+        patch("app.main.upload_file_and_sign", side_effect=fake_upload_and_sign),
+    ):
+        res = client.post(
+            "/process-video",
+            json={
+                "content_id": str(content_id),
+                "user_id": str(user_id),
+                "signed_url": signed_input,
+            },
+            headers={"X-Media-Worker-Secret": "super-secret-worker-token"},
+        )
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["success"] is True
+    assert data["content_id"] == str(content_id)
+    assert len(data["frames"]) == 2
+    assert data["frames"][0]["timestamp_seconds"] == 0
+    assert data["frames"][0]["storage_path"] == f"{user_id}/{content_id}/frames/frame_0001.jpg"
+    assert data["frames"][1]["timestamp_seconds"] == 1
+    assert data["frames"][1]["storage_path"] == f"{user_id}/{content_id}/frames/frame_0002.jpg"
+    assert data["audio"]["available"] is True
+    assert data["audio"]["storage_path"] == f"{user_id}/{content_id}/audio/audio.wav"
+    assert data["audio"]["signed_url"].startswith("https://")
+    # Ensure temporary processing folder was cleaned up
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_process_video_handles_silent_video_without_audio(
+    client: TestClient,
+    tmp_path: Path,
+):
+    content_id = uuid4()
+    user_id = uuid4()
+    signed_input = f"https://exampleproj.supabase.co/storage/v1/object/sign/original-media/{user_id}/{content_id}/silent.mp4?token=validtoken"
+
+    async def fake_download(url: str, dest: Path, settings: Settings):
+        dest.write_bytes(b"fake-mp4-data")
+        return dest
+
+    async def fake_extract_frames(
+        video_path: Path,
+        frames_dir: Path,
+        interval_seconds: float,
+        settings: Settings,
+        timeout_seconds: float,
+    ):
+        frames_dir.mkdir(parents=True, exist_ok=True)
+        f1 = frames_dir / "frame_0001.jpg"
+        f1.write_bytes(b"jpg1")
+        return [ExtractedFrame(file_path=f1, timestamp_seconds=0)]
+
+    async def fake_upload_and_sign(
+        client,
+        bucket: str,
+        storage_path: str,
+        local_file: Path,
+        content_type: str,
+        signed_url_expiry_seconds: int,
+    ):
+        return f"https://exampleproj.supabase.co/storage/v1/object/sign/{bucket}/{storage_path}?token=out"
+
+    with (
+        patch("app.main.get_supabase_client", return_value=MagicMock()),
+        patch(
+            "app.main.verify_content_ownership",
+            new=AsyncMock(return_value={"id": str(content_id), "user_id": str(user_id), "content_type": "video"}),
+        ),
+        patch("app.main.download_video_with_limits", side_effect=fake_download),
+        patch(
+            "app.main.probe_video_metadata",
+            new=AsyncMock(
+                return_value=VideoMetadata(
+                    duration_seconds=1.2,
+                    has_audio=False,
+                    video_codec="h264",
+                    format_name="mp4",
+                    width=640,
+                    height=480,
+                )
+            ),
+        ),
+        patch("app.main.extract_video_frames", side_effect=fake_extract_frames),
+        patch("app.main.upload_file_and_sign", side_effect=fake_upload_and_sign),
+    ):
+        res = client.post(
+            "/process-video",
+            json={
+                "content_id": str(content_id),
+                "user_id": str(user_id),
+                "signed_url": signed_input,
+            },
+            headers={"X-Media-Worker-Secret": "super-secret-worker-token"},
+        )
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["success"] is True
+    assert len(data["frames"]) == 1
+    assert data["audio"] == {
+        "available": False,
+        "storage_path": None,
+        "signed_url": None,
+    }
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_showinfo_timestamp_parser_and_cleanup_on_failure(
+    client: TestClient,
+    tmp_path: Path,
+):
+    from app.video_processor import SHOWINFO_RE, _normalize_timestamp
+
+    sample_log = (
+        "[Parsed_showinfo_1 @ 0x55a1] n:   0 pts:      0 pts_time:0.5   pos:   123\n"
+        "[Parsed_showinfo_1 @ 0x55a1] n:   1 pts:  90000 pts_time:1.5   pos:  4567\n"
+        "[Parsed_showinfo_1 @ 0x55a1] n:   2 pts: 180000 pts_time:2     pos:  8910\n"
+    )
+    matches = [(int(m.group(1)), _normalize_timestamp(float(m.group(2)))) for m in SHOWINFO_RE.finditer(sample_log)]
+    assert matches == [(0, 0.5), (1, 1.5), (2, 2)]
+
+    content_id = uuid4()
+    user_id = uuid4()
+    signed_input = f"https://exampleproj.supabase.co/storage/v1/object/sign/original-media/{user_id}/{content_id}/bad.mp4?token=validtoken"
+
+    from fastapi import HTTPException
+
+    with (
+        patch("app.main.get_supabase_client", return_value=MagicMock()),
+        patch(
+            "app.main.verify_content_ownership",
+            new=AsyncMock(return_value={"id": str(content_id), "user_id": str(user_id), "content_type": "video"}),
+        ),
+        patch(
+            "app.main.download_video_with_limits",
+            new=AsyncMock(side_effect=HTTPException(status_code=413, detail="Too large")),
+        ),
+    ):
+        res = client.post(
+            "/process-video",
+            json={
+                "content_id": str(content_id),
+                "user_id": str(user_id),
+                "signed_url": signed_input,
+            },
+            headers={"X-Media-Worker-Secret": "super-secret-worker-token"},
+        )
+
+    assert res.status_code == 413
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_verify_content_ownership_enforces_user_and_type():
+    import asyncio
+    from fastapi import HTTPException
+    from app.supabase_service import verify_content_ownership
+
+    owner_id = uuid4()
+    other_id = uuid4()
+    cid = uuid4()
+
+    def make_client(rows):
+        exec_res = MagicMock()
+        exec_res.data = rows
+        chain = MagicMock()
+        chain.select.return_value = chain
+        chain.eq.return_value = chain
+        chain.limit.return_value = chain
+        chain.execute.return_value = exec_res
+        mock_sb = MagicMock()
+        mock_sb.table.return_value = chain
+        return mock_sb
+
+    async def _run():
+        with pytest.raises(HTTPException) as exc_404:
+            await verify_content_ownership(make_client([]), cid, owner_id)
+        assert exc_404.value.status_code == 404
+
+        with pytest.raises(HTTPException) as exc_403:
+            await verify_content_ownership(
+                make_client([{"id": str(cid), "user_id": str(owner_id), "content_type": "video"}]),
+                cid,
+                other_id,
+            )
+        assert exc_403.value.status_code == 403
+
+        with pytest.raises(HTTPException) as exc_422:
+            await verify_content_ownership(
+                make_client([{"id": str(cid), "user_id": str(owner_id), "content_type": "image"}]),
+                cid,
+                owner_id,
+            )
+        assert exc_422.value.status_code == 422
+
+    asyncio.run(_run())
+
+
+def test_health_endpoint_reports_unconfigured_supabase_when_secrets_blank(tmp_path: Path):
+    blank_settings = Settings(
+        supabase_url="https://exampleproj.supabase.co",
+        supabase_service_role_key="",
+        media_worker_secret="",
+        temp_work_dir=str(tmp_path),
+    )
+    with patch("app.main.get_settings", return_value=blank_settings):
+        with TestClient(app) as c:
+            res = c.get("/health")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["ffmpeg_available"] is True
+    assert body["ffprobe_available"] is True
+    assert body["supabase_configured"] is False
+
+
+def test_process_video_rejects_signed_url_bucket_or_path_mismatch(client: TestClient):
+    content_id = uuid4()
+    user_id = uuid4()
+    mismatched_signed = (
+        f"https://exampleproj.supabase.co/storage/v1/object/sign/original-media/"
+        f"{user_id}/{content_id}/other.mp4?token=validtoken"
+    )
+
+    with (
+        patch("app.main.get_supabase_client", return_value=MagicMock()),
+        patch(
+            "app.main.verify_content_ownership",
+            new=AsyncMock(
+                return_value={
+                    "id": str(content_id),
+                    "user_id": str(user_id),
+                    "content_type": "video",
+                    "storage_bucket": "original-media",
+                    "storage_path": f"{user_id}/{content_id}/expected.mp4",
+                }
+            ),
+        ),
+    ):
+        res = client.post(
+            "/process-video",
+            json={
+                "content_id": str(content_id),
+                "user_id": str(user_id),
+                "signed_url": mismatched_signed,
+            },
+            headers={"X-Media-Worker-Secret": "super-secret-worker-token"},
+        )
+
+    assert res.status_code == 422
+    assert "does not match" in res.json()["detail"].lower()
+
+
+def _generate_sample_mp4(target: Path, include_audio: bool) -> None:
+    import subprocess
+    from app.video_processor import resolve_media_binary
+
+    ffmpeg_exec = resolve_media_binary("ffmpeg")
+    assert ffmpeg_exec, "FFmpeg binary must be installed to run real media extraction tests."
+
+    cmd = [
+        ffmpeg_exec,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=duration=2:size=320x240:rate=10",
+    ]
+    if include_audio:
+        cmd.extend(["-f", "lavfi", "-i", "sine=frequency=440:duration=2"])
+    cmd.extend(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+    if include_audio:
+        cmd.extend(["-c:a", "aac", "-shortest"])
+    else:
+        cmd.append("-an")
+    cmd.append(str(target))
+    subprocess.run(cmd, check=True)
+
+
+def test_real_ffmpeg_extraction_with_audio(tmp_path: Path):
+    work_root = tmp_path / "work"
+    work_root.mkdir()
+    sample_video = tmp_path / "sample_with_audio.mp4"
+    _generate_sample_mp4(sample_video, include_audio=True)
+
+    settings = Settings(
+        supabase_url="https://exampleproj.supabase.co",
+        supabase_service_role_key="service-role-test-key",
+        media_worker_secret="super-secret-worker-token",
+        temp_work_dir=str(work_root),
+    )
+
+    content_id = uuid4()
+    user_id = uuid4()
+    object_path = f"{user_id}/{content_id}/sample_with_audio.mp4"
+    signed_input = f"https://exampleproj.supabase.co/storage/v1/object/sign/original-media/{object_path}?token=valid"
+
+    uploaded_objects: list[tuple[str, str, str, bytes]] = []
+
+    async def copy_sample(url: str, dest: Path, cfg: Settings):
+        dest.write_bytes(sample_video.read_bytes())
+        return dest
+
+    async def capture_upload(client, bucket: str, storage_path: str, local_file: Path, content_type: str, signed_url_expiry_seconds: int):
+        data = local_file.read_bytes()
+        uploaded_objects.append((bucket, storage_path, content_type, data))
+        return f"https://exampleproj.supabase.co/storage/v1/object/sign/{bucket}/{storage_path}?token=out"
+
+    app.dependency_overrides[get_settings] = lambda: settings
+    try:
+        with (
+            TestClient(app) as c,
+            patch("app.main.get_supabase_client", return_value=MagicMock()),
+            patch(
+                "app.main.verify_content_ownership",
+                new=AsyncMock(
+                    return_value={
+                        "id": str(content_id),
+                        "user_id": str(user_id),
+                        "content_type": "video",
+                        "storage_bucket": "original-media",
+                        "storage_path": object_path,
+                    }
+                ),
+            ),
+            patch("app.main.download_video_with_limits", side_effect=copy_sample),
+            patch("app.main.upload_file_and_sign", side_effect=capture_upload),
+        ):
+            res = c.post(
+                "/process-video",
+                json={"content_id": str(content_id), "user_id": str(user_id), "signed_url": signed_input},
+                headers={"X-Media-Worker-Secret": "super-secret-worker-token"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["success"] is True
+    assert len(body["frames"]) >= 2
+    timestamps = [frame["timestamp_seconds"] for frame in body["frames"]]
+    assert timestamps == sorted(timestamps)
+    assert body["audio"]["available"] is True
+    assert body["audio"]["storage_path"] == f"{user_id}/{content_id}/audio/audio.wav"
+
+    jpeg_uploads = [u for u in uploaded_objects if u[0] == "extracted-frames"]
+    wav_uploads = [u for u in uploaded_objects if u[0] == "processed-audio"]
+    assert len(jpeg_uploads) == len(body["frames"])
+    assert all(item[3].startswith(b"\xff\xd8\xff") for item in jpeg_uploads)
+    assert len(wav_uploads) == 1
+    assert wav_uploads[0][3].startswith(b"RIFF") and b"WAVE" in wav_uploads[0][3][:16]
+    assert list(work_root.iterdir()) == []
+
+
+def test_real_ffmpeg_extraction_silent_video(tmp_path: Path):
+    work_root = tmp_path / "work"
+    work_root.mkdir()
+    sample_video = tmp_path / "sample_silent.mp4"
+    _generate_sample_mp4(sample_video, include_audio=False)
+
+    settings = Settings(
+        supabase_url="https://exampleproj.supabase.co",
+        supabase_service_role_key="service-role-test-key",
+        media_worker_secret="super-secret-worker-token",
+        temp_work_dir=str(work_root),
+    )
+
+    content_id = uuid4()
+    user_id = uuid4()
+    object_path = f"{user_id}/{content_id}/sample_silent.mp4"
+    signed_input = f"https://exampleproj.supabase.co/storage/v1/object/sign/original-media/{object_path}?token=valid"
+
+    async def copy_sample(url: str, dest: Path, cfg: Settings):
+        dest.write_bytes(sample_video.read_bytes())
+        return dest
+
+    async def capture_upload(client, bucket: str, storage_path: str, local_file: Path, content_type: str, signed_url_expiry_seconds: int):
+        return f"https://exampleproj.supabase.co/storage/v1/object/sign/{bucket}/{storage_path}?token=out"
+
+    app.dependency_overrides[get_settings] = lambda: settings
+    try:
+        with (
+            TestClient(app) as c,
+            patch("app.main.get_supabase_client", return_value=MagicMock()),
+            patch(
+                "app.main.verify_content_ownership",
+                new=AsyncMock(
+                    return_value={
+                        "id": str(content_id),
+                        "user_id": str(user_id),
+                        "content_type": "video",
+                        "storage_bucket": "original-media",
+                        "storage_path": object_path,
+                    }
+                ),
+            ),
+            patch("app.main.download_video_with_limits", side_effect=copy_sample),
+            patch("app.main.upload_file_and_sign", side_effect=capture_upload),
+        ):
+            res = c.post(
+                "/process-video",
+                json={"content_id": str(content_id), "user_id": str(user_id), "signed_url": signed_input},
+                headers={"X-Media-Worker-Secret": "super-secret-worker-token"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["frames"]) >= 2
+    assert body["audio"] == {"available": False, "storage_path": None, "signed_url": None}
+    assert list(work_root.iterdir()) == []
+
+
+def test_real_ffprobe_rejects_corrupted_video_and_cleans_up(tmp_path: Path):
+    work_root = tmp_path / "work"
+    work_root.mkdir()
+
+    settings = Settings(
+        supabase_url="https://exampleproj.supabase.co",
+        supabase_service_role_key="service-role-test-key",
+        media_worker_secret="super-secret-worker-token",
+        temp_work_dir=str(work_root),
+    )
+
+    content_id = uuid4()
+    user_id = uuid4()
+    object_path = f"{user_id}/{content_id}/corrupt.mp4"
+    signed_input = f"https://exampleproj.supabase.co/storage/v1/object/sign/original-media/{object_path}?token=valid"
+
+    async def write_corrupt(url: str, dest: Path, cfg: Settings):
+        dest.write_bytes(b"corrupted-not-an-mp4-container-payload")
+        return dest
+
+    app.dependency_overrides[get_settings] = lambda: settings
+    try:
+        with (
+            TestClient(app) as c,
+            patch("app.main.get_supabase_client", return_value=MagicMock()),
+            patch(
+                "app.main.verify_content_ownership",
+                new=AsyncMock(
+                    return_value={
+                        "id": str(content_id),
+                        "user_id": str(user_id),
+                        "content_type": "video",
+                        "storage_bucket": "original-media",
+                        "storage_path": object_path,
+                    }
+                ),
+            ),
+            patch("app.main.download_video_with_limits", side_effect=write_corrupt),
+        ):
+            res = c.post(
+                "/process-video",
+                json={"content_id": str(content_id), "user_id": str(user_id), "signed_url": signed_input},
+                headers={"X-Media-Worker-Secret": "super-secret-worker-token"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert res.status_code == 422
+    assert list(work_root.iterdir()) == []
+
+
+def test_upload_file_and_sign_retries_on_transient_read_error(tmp_path: Path):
+    import asyncio
+    import httpx
+    from app.supabase_service import upload_file_and_sign
+
+    sample = tmp_path / "frame_0005.jpg"
+    sample.write_bytes(b"\xff\xd8\xff\xe0jpeg")
+
+    attempts = {"count": 0}
+    bucket_mock = MagicMock()
+
+    def flaky_upload(*args, **kwargs):
+        attempts["count"] += 1
+        if attempts["count"] < 2:
+            raise httpx.ReadError("simulated transient socket reset")
+        return {"path": "frame_0005.jpg"}
+
+    bucket_mock.upload.side_effect = flaky_upload
+    bucket_mock.create_signed_url.return_value = {
+        "signedURL": "https://exampleproj.supabase.co/storage/v1/object/sign/extracted-frames/frame_0005.jpg?token=ok"
+    }
+    client_mock = MagicMock()
+    client_mock.storage.from_.return_value = bucket_mock
+
+    signed = asyncio.run(
+        upload_file_and_sign(
+            client=client_mock,
+            bucket="extracted-frames",
+            storage_path="u/c/frames/frame_0005.jpg",
+            local_file=sample,
+            content_type="image/jpeg",
+            signed_url_expiry_seconds=300,
+        )
+    )
+    assert attempts["count"] == 2
+    assert signed.startswith("https://")
+
+
+
