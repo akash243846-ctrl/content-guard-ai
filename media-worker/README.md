@@ -14,7 +14,7 @@ media-worker/
 ├── app/
 │   ├── __init__.py
 │   ├── config.py           # Pydantic env configuration & security limits
-│   ├── main.py             # FastAPI endpoints (/health, /process-video)
+│   ├── main.py             # FastAPI endpoints (/health, /process-video, /repair-video)
 │   ├── models.py           # Request/response schemas
 │   ├── security.py         # Header auth + SSRF/Supabase URL host validation
 │   ├── supabase_service.py # Ownership verification & private Storage upload/signing
@@ -47,9 +47,10 @@ media-worker/
      ```bash
      brew install ffmpeg
      ```
-3. **Private Supabase Buckets** (already defined in `supabase/migrations/002_storage_buckets.sql`):
-   - `extracted-frames` (`public = false`, JPEG up to 10 MB/file)
-   - `processed-audio` (`public = false`, WAV up to 50 MB/file)
+3. **Private Supabase Buckets**:
+   - `extracted-frames` (`public = false`, JPEG up to 10 MB/file — `supabase/migrations/002_storage_buckets.sql`)
+   - `processed-audio` (`public = false`, WAV up to 50 MB/file — `supabase/migrations/002_storage_buckets.sql`)
+   - `repaired-videos` (`public = false`, MP4/WebM/MOV up to 200 MB/file — run `supabase/migrations/005_repaired_videos_bucket.sql`)
 
 ---
 
@@ -138,6 +139,63 @@ Optional field: `"frame_interval_seconds": 1.0` (defaults to `FRAME_INTERVAL_SEC
 
 If the uploaded video contains no audio stream, `audio` returns cleanly with `"available": false`, `"storage_path": null`, `"signed_url": null`.
 
+### `POST /repair-video`
+
+Applies timestamp-based FFmpeg visual `BLUR` (`boxblur` timeline filter) and audio `MUTE` (`volume=0` timeline filter) while preserving all safe portions of the original video, and uploads the repaired MP4 to the private `repaired-videos` bucket (`{user_id}/{content_id}/repaired/repaired.mp4`). Original files in `original-media` are never modified or deleted.
+
+**Required Header:**
+
+```text
+X-Media-Worker-Secret: <MEDIA_WORKER_SECRET>
+```
+
+**Request Body:**
+
+```json
+{
+  "content_id": "UUID",
+  "user_id": "UUID",
+  "signed_url": "optional-temporary-supabase-signed-url",
+  "visual_repairs": [
+    {
+      "timestamp_start_seconds": 0.0,
+      "timestamp_end_seconds": 2.0,
+      "action": "BLUR",
+      "reason": "Abusive overlaid text"
+    }
+  ],
+  "audio_repairs": [
+    {
+      "timestamp_start_seconds": 1.0,
+      "timestamp_end_seconds": 3.0,
+      "action": "MUTE",
+      "reason": "Profanity detected in speech"
+    }
+  ]
+}
+```
+
+- `signed_url` is optional: if omitted, the worker resolves the record's `storage_path` from Supabase and creates a short-lived signed download URL server-side.
+- `visual_repairs` also accepts single-frame entries (`"timestamp_seconds": 1.0`, expanded by `DEFAULT_FRAME_REPAIR_WINDOW_SECONDS=1.0`).
+
+**Response Body:**
+
+```json
+{
+  "success": true,
+  "content_id": "UUID",
+  "repaired_video": {
+    "storage_bucket": "repaired-videos",
+    "storage_path": "user/content/repaired/repaired.mp4",
+    "signed_url": "temporary-url",
+    "duration_seconds": 5.0,
+    "file_size_bytes": 123456
+  },
+  "applied_visual_repairs": 1,
+  "applied_audio_repairs": 1
+}
+```
+
 ---
 
 ## Local Testing
@@ -192,7 +250,8 @@ docker run --rm -p 8000:8000 --env-file .env contentguard-media-worker
    - `SUPABASE_URL=https://fbznrxgovgznwhlxlfgj.supabase.co`
    - `SUPABASE_SERVICE_ROLE_KEY=<your-supabase-service-role-key>`
    - `MEDIA_WORKER_SECRET=<strong-random-shared-secret>`
-   - Optional overrides: `FRAME_INTERVAL_SECONDS=1.0`, `MAX_FRAMES=120`, `SIGNED_URL_EXPIRY_SECONDS=600`, `MAX_PROCESSING_SECONDS=180`
+   - Optional overrides: `FRAME_INTERVAL_SECONDS=1.0`, `MAX_FRAMES=120`, `SIGNED_URL_EXPIRY_SECONDS=600`, `MAX_PROCESSING_SECONDS=180`, `REPAIRED_VIDEOS_BUCKET=repaired-videos`, `REPAIR_BLUR_RADIUS=20`, `DEFAULT_FRAME_REPAIR_WINDOW_SECONDS=1.0`
+   - Make sure `supabase/migrations/005_repaired_videos_bucket.sql` has been executed in the Supabase SQL Editor before calling `/repair-video`.
 4. Verify your deployed HTTPS endpoint responds cleanly:
    ```text
    GET https://<your-deployed-media-worker-host>/health

@@ -1,16 +1,19 @@
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Sequence
 
 import httpx
 from fastapi import HTTPException, status
 
 from .config import Settings
+from .models import AudioRepairInstruction, VisualRepairInstruction
 from .security import redact_url
 
 logger = logging.getLogger("media-worker.processor")
@@ -435,3 +438,269 @@ async def extract_audio_track(
         )
 
     return audio_path
+
+
+@dataclass(frozen=True)
+class TimeInterval:
+    start: float
+    end: float
+
+
+def _validate_finite(value: float, label: str) -> float:
+    if not math.isfinite(value) or value < 0:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{label} must be a non-negative finite number.",
+        )
+    return float(value)
+
+
+def merge_intervals(intervals: Sequence[TimeInterval]) -> list[TimeInterval]:
+    if not intervals:
+        return []
+    ordered = sorted(intervals, key=lambda iv: (iv.start, iv.end))
+    merged: list[TimeInterval] = [ordered[0]]
+    for curr in ordered[1:]:
+        prev = merged[-1]
+        if curr.start <= prev.end + 1e-6:
+            merged[-1] = TimeInterval(start=prev.start, end=max(prev.end, curr.end))
+        else:
+            merged.append(curr)
+    return merged
+
+
+def normalize_visual_intervals(
+    instructions: Sequence[VisualRepairInstruction],
+    duration_seconds: float | None,
+    default_window_seconds: float,
+) -> list[TimeInterval]:
+    raw_intervals: list[TimeInterval] = []
+    for idx, item in enumerate(instructions, start=1):
+        action = item.action.strip().upper()
+        if action != "BLUR":
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unsupported visual repair action '{item.action}' at item {idx}. Expected 'BLUR'.",
+            )
+
+        explicit_start = (
+            item.timestamp_start_seconds
+            if item.timestamp_start_seconds is not None
+            else item.start_timestamp_seconds
+        )
+        explicit_end = (
+            item.timestamp_end_seconds
+            if item.timestamp_end_seconds is not None
+            else item.end_timestamp_seconds
+        )
+
+        if explicit_start is not None:
+            start = _validate_finite(explicit_start, f"visual_repairs[{idx - 1}] start")
+            if explicit_end is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"visual_repairs[{idx - 1}] end timestamp is required when start timestamp is set.",
+                )
+            end = _validate_finite(explicit_end, f"visual_repairs[{idx - 1}] end")
+            if end <= start:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"visual_repairs[{idx - 1}] end ({end}s) must be greater than start ({start}s).",
+                )
+        elif item.timestamp_seconds is not None:
+            start = _validate_finite(
+                item.timestamp_seconds, f"visual_repairs[{idx - 1}].timestamp_seconds"
+            )
+            if explicit_end is not None:
+                end = _validate_finite(explicit_end, f"visual_repairs[{idx - 1}] end")
+                if end <= start:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"visual_repairs[{idx - 1}] end ({end}s) must be greater than timestamp_seconds ({start}s).",
+                    )
+            else:
+                end = start + default_window_seconds
+        else:
+            raise HTTPException(
+                status_code=422,
+                detail=f"visual_repairs[{idx - 1}] must specify start/end timestamps or timestamp_seconds.",
+            )
+
+        if duration_seconds is not None and duration_seconds > 0:
+            if start >= duration_seconds:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"visual_repairs[{idx - 1}] start ({start:.2f}s) exceeds "
+                        f"video duration ({duration_seconds:.2f}s)."
+                    ),
+                )
+            end = min(end, duration_seconds)
+            if end <= start:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"visual_repairs[{idx - 1}] interval becomes empty after clamping to video duration.",
+                )
+
+        raw_intervals.append(TimeInterval(start=round(start, 3), end=round(end, 3)))
+
+    return merge_intervals(raw_intervals)
+
+
+def normalize_audio_intervals(
+    instructions: Sequence[AudioRepairInstruction],
+    duration_seconds: float | None,
+) -> list[TimeInterval]:
+    raw_intervals: list[TimeInterval] = []
+    for idx, item in enumerate(instructions, start=1):
+        action = item.action.strip().upper()
+        if action != "MUTE":
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unsupported audio repair action '{item.action}' at item {idx}. Expected 'MUTE'.",
+            )
+
+        start_val = (
+            item.timestamp_start_seconds
+            if item.timestamp_start_seconds is not None
+            else item.start_timestamp_seconds
+        )
+        end_val = (
+            item.timestamp_end_seconds
+            if item.timestamp_end_seconds is not None
+            else item.end_timestamp_seconds
+        )
+
+        if start_val is None or end_val is None:
+            raise HTTPException(
+                status_code=422,
+                detail=f"audio_repairs[{idx - 1}] must specify both start and end timestamps.",
+            )
+
+        start = _validate_finite(start_val, f"audio_repairs[{idx - 1}] start")
+        end = _validate_finite(end_val, f"audio_repairs[{idx - 1}] end")
+        if end <= start:
+            raise HTTPException(
+                status_code=422,
+                detail=f"audio_repairs[{idx - 1}] end ({end}s) must be greater than start ({start}s).",
+            )
+
+        if duration_seconds is not None and duration_seconds > 0:
+            if start >= duration_seconds:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"audio_repairs[{idx - 1}] start ({start:.2f}s) exceeds "
+                        f"video duration ({duration_seconds:.2f}s)."
+                    ),
+                )
+            end = min(end, duration_seconds)
+            if end <= start:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"audio_repairs[{idx - 1}] interval becomes empty after clamping to video duration.",
+                )
+
+        raw_intervals.append(TimeInterval(start=round(start, 3), end=round(end, 3)))
+
+    return merge_intervals(raw_intervals)
+
+
+async def repair_video_with_ffmpeg(
+    video_path: Path,
+    output_path: Path,
+    metadata: VideoMetadata,
+    visual_intervals: Sequence[TimeInterval],
+    audio_intervals: Sequence[TimeInterval],
+    settings: Settings,
+    timeout_seconds: float,
+) -> Path:
+    """
+    Apply timestamp-scoped BLUR and audio MUTE filters with FFmpeg while leaving
+    all safe portions of the video and audio intact. Writes a new MP4 file.
+    """
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    ffmpeg_exec = resolve_media_binary(settings.ffmpeg_bin) or settings.ffmpeg_bin
+
+    cmd: list[str] = [
+        ffmpeg_exec,
+        "-hide_banner",
+        "-y",
+        "-i",
+        str(video_path),
+    ]
+
+    if visual_intervals:
+        max_safe_radius = max(2, min(metadata.width, metadata.height) // 8)
+        blur_radius = max(2, min(settings.repair_blur_radius, max_safe_radius))
+        vis_enable = "+".join(
+            f"between(t,{iv.start:.3f},{iv.end:.3f})" for iv in visual_intervals
+        )
+        cmd.extend(
+            [
+                "-vf",
+                f"boxblur={blur_radius}:2:enable='{vis_enable}',scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-threads",
+                "2",
+            ]
+        )
+    elif metadata.video_codec.lower() in ("h264", "hevc", "mpeg4"):
+        # Fast stream copy when only audio requires muting and codec is MP4-compatible
+        cmd.extend(["-c:v", "copy"])
+    else:
+        cmd.extend(
+            [
+                "-vf",
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-threads",
+                "2",
+            ]
+        )
+
+    if metadata.has_audio:
+        if audio_intervals:
+            aud_enable = "+".join(
+                f"between(t,{iv.start:.3f},{iv.end:.3f})" for iv in audio_intervals
+            )
+            cmd.extend(["-af", f"volume=0:enable='{aud_enable}'"])
+        cmd.extend(["-c:a", "aac", "-b:a", "128k"])
+    else:
+        cmd.append("-an")
+
+    cmd.extend(["-movflags", "+faststart", str(output_path)])
+
+    await _run_subprocess(
+        cmd,
+        timeout_seconds=timeout_seconds,
+        error_prefix="Video repair",
+    )
+
+    if not output_path.exists() or output_path.stat().st_size == 0:
+        raise HTTPException(
+            status_code=500,
+            detail="FFmpeg repair completed without producing an output video file.",
+        )
+
+    if output_path.stat().st_size > settings.max_video_size_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Repaired video exceeds the 200 MB repaired-videos bucket limit.",
+        )
+
+    return output_path

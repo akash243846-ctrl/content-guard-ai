@@ -116,6 +116,45 @@ async def verify_content_ownership(
     return record
 
 
+async def create_download_signed_url(
+    client: Client,
+    bucket: str,
+    storage_path: str,
+    expiry_seconds: int = 300,
+) -> str:
+    """
+    Generate a temporary private signed URL to read an existing Storage object
+    verified from `content_uploads`. Never logs signed URLs.
+    """
+
+    def _sign() -> str:
+        signed = client.storage.from_(bucket).create_signed_url(
+            storage_path,
+            expiry_seconds,
+        )
+        if not isinstance(signed, dict):
+            raise RuntimeError("Unexpected response format from create_signed_url")
+        url = signed.get("signedURL") or signed.get("signedUrl")
+        if not url or not isinstance(url, str):
+            raise RuntimeError("Storage create_signed_url returned empty URL")
+        return url
+
+    try:
+        return await asyncio.to_thread(_sign)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(
+            "Failed to generate source signed URL (bucket=%s): %s",
+            bucket,
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Failed to create temporary download URL for original video.",
+        ) from exc
+
+
 async def _async_upload_and_sign(
     storage_url: str,
     headers: dict[str, str],

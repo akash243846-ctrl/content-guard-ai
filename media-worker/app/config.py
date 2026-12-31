@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     # Private Supabase Storage bucket names
     extracted_frames_bucket: str = Field(default="extracted-frames")
     processed_audio_bucket: str = Field(default="processed-audio")
+    repaired_videos_bucket: str = Field(default="repaired-videos")
+
+    # Video repair settings
+    repair_blur_radius: int = Field(default=20, ge=2, le=100)
+    default_frame_repair_window_seconds: float = Field(default=1.0, gt=0.0, le=60.0)
 
     # FFmpeg binaries & workspace
     ffmpeg_bin: str = Field(default="ffmpeg")
