@@ -414,10 +414,12 @@ async def repair_video(
             payload.visual_repairs,
             metadata.duration_seconds,
             settings.default_frame_repair_window_seconds,
+            settings.frame_interval_seconds,
         )
         audio_intervals = normalize_audio_intervals(
             payload.audio_repairs,
             metadata.duration_seconds,
+            settings.frame_interval_seconds,
         )
 
         if not visual_intervals and not audio_intervals:

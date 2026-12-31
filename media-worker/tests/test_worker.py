@@ -1321,4 +1321,76 @@ def test_real_ffmpeg_repair_silent_video_cleanly(tmp_path: Path):
     assert list(work_root.iterdir()) == []
 
 
+def test_real_ffmpeg_repair_extends_fractional_tail_and_strongly_blurs(tmp_path: Path):
+    import asyncio
+    import subprocess
+    from app.models import VisualRepairInstruction
+    from app.video_processor import (
+        normalize_visual_intervals,
+        probe_video_metadata,
+        repair_video_with_ffmpeg,
+        resolve_media_binary,
+    )
+
+    ffmpeg_exec = resolve_media_binary("ffmpeg")
+    assert ffmpeg_exec
+
+    sample_video = tmp_path / "tail_24s.mp4"
+    subprocess.run(
+        [
+            ffmpeg_exec,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=2.45:size=320x240:rate=15",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-an",
+            str(sample_video),
+        ],
+        check=True,
+    )
+
+    settings = Settings(
+        supabase_url="https://exampleproj.supabase.co",
+        supabase_service_role_key="service-role-test-key",
+        media_worker_secret="super-secret-worker-token",
+    )
+    meta = asyncio.run(probe_video_metadata(sample_video, settings, 30))
+    assert meta.duration_seconds > 2.3
+
+    # Gemini sampled 2 frames (0s, 1s) and asked for 0..2s; fractional tail [2.0..2.45] must stay blurred!
+    intervals = normalize_visual_intervals(
+        [VisualRepairInstruction(timestamp_start_seconds=0.0, timestamp_end_seconds=2.0, action="BLUR")],
+        duration_seconds=meta.duration_seconds,
+        default_window_seconds=1.0,
+        snap_window_seconds=1.0,
+    )
+    assert len(intervals) == 1
+    assert intervals[0].end >= 2.35
+
+    repaired_out = tmp_path / "tail_repaired.mp4"
+    asyncio.run(
+        repair_video_with_ffmpeg(
+            video_path=sample_video,
+            output_path=repaired_out,
+            metadata=meta,
+            visual_intervals=intervals,
+            audio_intervals=[],
+            settings=settings,
+            timeout_seconds=60,
+        )
+    )
+
+    src_tail = _extract_rgb_frame(sample_video, 2.25)
+    rep_tail = _extract_rgb_frame(repaired_out, 2.25)
+    assert _horizontal_edge_energy(rep_tail) < _horizontal_edge_energy(src_tail) * 0.45
+
+
 

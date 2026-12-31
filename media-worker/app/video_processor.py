@@ -469,10 +469,45 @@ def merge_intervals(intervals: Sequence[TimeInterval]) -> list[TimeInterval]:
     return merged
 
 
+def _extend_fractional_tail(
+    intervals: Sequence[TimeInterval],
+    duration_seconds: float | None,
+    snap_window_seconds: float,
+) -> list[TimeInterval]:
+    """Extend trailing intervals that stop at the last sampled second cleanly through video EOF."""
+    if not intervals or duration_seconds is None or duration_seconds <= 0 or snap_window_seconds <= 0:
+        return list(intervals)
+
+    adjusted: list[TimeInterval] = []
+    for iv in intervals:
+        end = iv.end
+        if end < duration_seconds and (duration_seconds - end) < snap_window_seconds:
+            end = round(duration_seconds, 3)
+        adjusted.append(TimeInterval(start=iv.start, end=end))
+    return adjusted
+
+
+def _ffmpeg_between_expr(
+    intervals: Sequence[TimeInterval],
+    duration_seconds: float,
+) -> str:
+    """Format FFmpeg enable='between(t,s,e)' terms, adding a small EOF margin for trailing spans."""
+    parts: list[str] = []
+    for iv in intervals:
+        end_bound = (
+            iv.end + 0.25
+            if duration_seconds > 0 and iv.end >= duration_seconds - 0.01
+            else iv.end
+        )
+        parts.append(f"between(t,{iv.start:.3f},{end_bound:.3f})")
+    return "+".join(parts)
+
+
 def normalize_visual_intervals(
     instructions: Sequence[VisualRepairInstruction],
     duration_seconds: float | None,
     default_window_seconds: float,
+    snap_window_seconds: float = 1.0,
 ) -> list[TimeInterval]:
     raw_intervals: list[TimeInterval] = []
     for idx, item in enumerate(instructions, start=1):
@@ -544,12 +579,14 @@ def normalize_visual_intervals(
 
         raw_intervals.append(TimeInterval(start=round(start, 3), end=round(end, 3)))
 
-    return merge_intervals(raw_intervals)
+    merged = merge_intervals(raw_intervals)
+    return _extend_fractional_tail(merged, duration_seconds, snap_window_seconds)
 
 
 def normalize_audio_intervals(
     instructions: Sequence[AudioRepairInstruction],
     duration_seconds: float | None,
+    snap_window_seconds: float = 1.0,
 ) -> list[TimeInterval]:
     raw_intervals: list[TimeInterval] = []
     for idx, item in enumerate(instructions, start=1):
@@ -603,7 +640,8 @@ def normalize_audio_intervals(
 
         raw_intervals.append(TimeInterval(start=round(start, 3), end=round(end, 3)))
 
-    return merge_intervals(raw_intervals)
+    merged = merge_intervals(raw_intervals)
+    return _extend_fractional_tail(merged, duration_seconds, snap_window_seconds)
 
 
 async def repair_video_with_ffmpeg(
@@ -631,15 +669,22 @@ async def repair_video_with_ffmpeg(
     ]
 
     if visual_intervals:
-        max_safe_radius = max(2, min(metadata.width, metadata.height) // 8)
-        blur_radius = max(2, min(settings.repair_blur_radius, max_safe_radius))
-        vis_enable = "+".join(
-            f"between(t,{iv.start:.3f},{iv.end:.3f})" for iv in visual_intervals
+        luma_max = max(2, min(metadata.width, metadata.height) // 4)
+        target_luma = max(
+            settings.repair_blur_radius,
+            min(metadata.width, metadata.height) // 10,
         )
+        luma_radius = max(2, min(target_luma, luma_max))
+        chroma_max = max(1, min(metadata.width, metadata.height) // 8)
+        chroma_radius = max(1, min(luma_radius // 2, chroma_max))
+        vis_enable = _ffmpeg_between_expr(visual_intervals, metadata.duration_seconds)
         cmd.extend(
             [
                 "-vf",
-                f"boxblur={blur_radius}:2:enable='{vis_enable}',scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                (
+                    f"boxblur={luma_radius}:4:{chroma_radius}:2:enable='{vis_enable}',"
+                    "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+                ),
                 "-c:v",
                 "libx264",
                 "-preset",
@@ -675,9 +720,7 @@ async def repair_video_with_ffmpeg(
 
     if metadata.has_audio:
         if audio_intervals:
-            aud_enable = "+".join(
-                f"between(t,{iv.start:.3f},{iv.end:.3f})" for iv in audio_intervals
-            )
+            aud_enable = _ffmpeg_between_expr(audio_intervals, metadata.duration_seconds)
             cmd.extend(["-af", f"volume=0:enable='{aud_enable}'"])
         cmd.extend(["-c:a", "aac", "-b:a", "128k"])
     else:

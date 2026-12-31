@@ -250,7 +250,7 @@ docker run --rm -p 8000:8000 --env-file .env contentguard-media-worker
    - `SUPABASE_URL=https://fbznrxgovgznwhlxlfgj.supabase.co`
    - `SUPABASE_SERVICE_ROLE_KEY=<your-supabase-service-role-key>`
    - `MEDIA_WORKER_SECRET=<strong-random-shared-secret>`
-   - Optional overrides: `FRAME_INTERVAL_SECONDS=1.0`, `MAX_FRAMES=120`, `SIGNED_URL_EXPIRY_SECONDS=600`, `MAX_PROCESSING_SECONDS=180`, `REPAIRED_VIDEOS_BUCKET=repaired-videos`, `REPAIR_BLUR_RADIUS=20`, `DEFAULT_FRAME_REPAIR_WINDOW_SECONDS=1.0`
+   - Optional overrides: `FRAME_INTERVAL_SECONDS=1.0`, `MAX_FRAMES=120`, `SIGNED_URL_EXPIRY_SECONDS=600`, `MAX_PROCESSING_SECONDS=180`, `REPAIRED_VIDEOS_BUCKET=repaired-videos`, `REPAIR_BLUR_RADIUS=45`, `DEFAULT_FRAME_REPAIR_WINDOW_SECONDS=1.0`
    - Make sure `supabase/migrations/005_repaired_videos_bucket.sql` has been executed in the Supabase SQL Editor before calling `/repair-video`.
 4. Verify your deployed HTTPS endpoint responds cleanly:
    ```text

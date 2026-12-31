@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     repaired_videos_bucket: str = Field(default="repaired-videos")
 
     # Video repair settings
-    repair_blur_radius: int = Field(default=20, ge=2, le=100)
+    repair_blur_radius: int = Field(default=45, ge=2, le=200)
     default_frame_repair_window_seconds: float = Field(default=1.0, gt=0.0, le=60.0)
 
     # FFmpeg binaries & workspace
