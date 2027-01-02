@@ -8,7 +8,6 @@ import {
   Film,
   Image as ImageIcon,
   Languages,
-  Mic,
   Pause,
   Play,
   RefreshCw,
@@ -17,21 +16,25 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
-  Video,
   WifiOff,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatedButton } from '../components/AnimatedButton';
+import { ContentRepairPlanCard } from '../components/ContentRepairPlanCard';
+import { CrossModalReportCard } from '../components/CrossModalReportCard';
 import { FileUploader } from '../components/FileUploader';
 import { GlassCard } from '../components/GlassCard';
 import { PageTransition } from '../components/PageTransition';
 import { ScannerAnimation } from '../components/ScannerAnimation';
 import { StatusBadge } from '../components/StatusBadge';
+import { StudioHeroScene } from '../components/StudioHeroScene';
+import { VideoModalitySummary } from '../components/VideoModalitySummary';
 import { useAppContext } from '../hooks/useAppContext';
 import { useAuth } from '../hooks/useAuth';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import {
+  deriveVideoModalityBreakdown,
   detectVideoOrAudioType,
   extractMediaDuration,
   MAX_TEXT_CHARS,
@@ -47,11 +50,31 @@ type ScannerTabId = 'image' | 'media' | 'text';
 const SCANNER_TABS: Array<{
   id: ScannerTabId;
   label: string;
+  subtitle: string;
   icon: typeof ImageIcon;
+  imageSrc: string;
 }> = [
-  { id: 'image', label: 'Image Moderation', icon: ImageIcon },
-  { id: 'media', label: 'Video & Audio', icon: Film },
-  { id: 'text', label: 'Text Moderation', icon: FileText },
+  {
+    id: 'image',
+    label: 'Image Studio',
+    subtitle: 'PNG, JPG, WEBP, GIF',
+    icon: ImageIcon,
+    imageSrc: '/photos/icon-image.png',
+  },
+  {
+    id: 'media',
+    label: 'Video & Audio Studio',
+    subtitle: 'Frames, Speech & Safe MP4',
+    icon: Film,
+    imageSrc: '/photos/icon-video.png',
+  },
+  {
+    id: 'text',
+    label: 'Text Studio',
+    subtitle: 'Posts, Captions & Scripts',
+    icon: FileText,
+    imageSrc: '/photos/icon-text.png',
+  },
 ];
 
 const SUPPORTED_CATEGORIES = [
@@ -76,15 +99,31 @@ export function ContentScannerPage() {
     addToast,
     liveRecords,
     loadingRecords,
-    policies,
+    repairPlanError,
     prependLiveRecord,
     refreshRecords,
-    setShowDemoData,
   } = useAppContext();
   const { user } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<ScannerTabId>('image');
-  const [mediaKind, setMediaKind] = useState<'video' | 'audio'>('video');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<ScannerTabId>(() => {
+    const t = searchParams.get('tab');
+    return t === 'image' || t === 'media' || t === 'text' ? t : 'image';
+  });
+  const [mediaKind, setMediaKind] = useState<'video' | 'audio'>(() =>
+    searchParams.get('mode') === 'audio' ? 'audio' : 'video'
+  );
+
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    const m = searchParams.get('mode');
+    if (t === 'image' || t === 'media' || t === 'text') {
+      setActiveTab(t);
+    }
+    if (m === 'video' || m === 'audio') {
+      setMediaKind(m);
+    }
+  }, [searchParams]);
 
   // Image State
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -142,20 +181,24 @@ export function ContentScannerPage() {
 
     if (trackedRecord.hasModerationResult) {
       const isFailed = trackedRecord.decision === 'FAILED';
+      const videoBreakdown =
+        trackedRecord.contentType === 'video'
+          ? deriveVideoModalityBreakdown(trackedRecord)
+          : null;
+      const summaryMessage =
+        videoBreakdown?.combinedVerdictReason ||
+        trackedRecord.explanation ||
+        `Moderation completed with decision: ${trackedRecord.decision}.`;
+
       setScannerState(isFailed ? 'Failed' : 'Completed');
       setScannerProgress(isFailed ? 0 : 100);
-      setStatusMessage(
-        trackedRecord.explanation ||
-          `Moderation completed with decision: ${trackedRecord.decision}.`
-      );
+      setStatusMessage(summaryMessage);
       setSubmissionOutcome((prev) =>
         prev && prev.uploadId === trackedRecord.id
           ? {
               ...prev,
               ok: !isFailed,
-              message:
-                trackedRecord.explanation ||
-                `Final verdict received from backend: ${trackedRecord.decision}.`,
+              message: summaryMessage,
             }
           : prev
       );
@@ -167,7 +210,7 @@ export function ContentScannerPage() {
           description:
             trackedRecord.primaryCategory !== 'None'
               ? `Category: ${trackedRecord.primaryCategory} • Severity: ${trackedRecord.severityLevel}`
-              : trackedRecord.explanation,
+              : summaryMessage,
           variant:
             trackedRecord.decision === 'APPROVED'
               ? 'success'
@@ -182,7 +225,7 @@ export function ContentScannerPage() {
     if (trackedRecord.processingStatus === 'Processing') {
       setScannerState('Processing');
       setScannerProgress(85);
-      setStatusMessage('n8n AI workflow is actively analyzing this content...');
+      setStatusMessage('AI analysis engine is inspecting this content...');
     } else if (trackedRecord.processingStatus === 'Failed') {
       setScannerState('Failed');
       setScannerProgress(0);
@@ -247,7 +290,7 @@ export function ContentScannerPage() {
     setScannerState('Idle');
     setScannerProgress(100);
     setStatusMessage(
-      `${file.name} passed client-side image validation. Click Analyze Image to upload to private Supabase storage.`
+      `${file.name} passed validation. Click Analyze Image to run safety checks.`
     );
     setSubmissionOutcome(null);
   };
@@ -317,7 +360,7 @@ export function ContentScannerPage() {
     setScannerState('Idle');
     setScannerProgress(100);
     setStatusMessage(
-      `${file.name} passed video + audio pre-validation. Click Analyze Video & Audio to extract frames & audio separately on the backend.`
+      `${file.name} passed video & audio pre-validation. Click Analyze Video & Audio to run dual-stream checks and automated repair if needed.`
     );
     setSubmissionOutcome(null);
 
@@ -357,7 +400,7 @@ export function ContentScannerPage() {
     setScannerState('Idle');
     setScannerProgress(100);
     setStatusMessage(
-      `${file.name} passed client-side audio validation. Click Analyze Audio to upload to private Supabase storage.`
+      `${file.name} passed validation. Click Analyze Audio to inspect spoken content.`
     );
     setSubmissionOutcome(null);
 
@@ -425,8 +468,6 @@ export function ContentScannerPage() {
       return;
     }
 
-    // When Login/Sign-in is disabled (user === null), validate and stage locally
-    // without falsely hitting authenticated Supabase RLS or inventing AI results.
     if (!user?.id) {
       setIsAnalyzing(true);
       setUploadProgress(40);
@@ -440,7 +481,6 @@ export function ContentScannerPage() {
       const trimmedText = textInput.trim();
       const localRecord = {
         id: localId,
-        isDemoData: false,
         hasModerationResult: false,
         contentName:
           resolvedContentType === 'text'
@@ -467,7 +507,7 @@ export function ContentScannerPage() {
         severityLevel: 'None' as const,
         confidenceScore: null,
         explanation:
-          'Content validated and staged locally (Login/Sign-in is currently disabled). No artificial AI verdict was generated.',
+          'Content staged locally. Sign in to run live automated safety analysis and video repair.',
         language:
           resolvedContentType !== 'image' ? textLanguage : undefined,
         textContent: resolvedContentType === 'text' ? trimmedText : undefined,
@@ -478,15 +518,14 @@ export function ContentScannerPage() {
       };
 
       prependLiveRecord(localRecord);
-      setShowDemoData(false);
 
       const msg =
-        'Content validated and staged locally. Login is currently disabled, so uploads are held in browser session state until authentication & backend AI are connected.';
+        'Content validated and staged locally. Sign in to submit media for live AI analysis and automated video repair.';
       setStatusMessage(msg);
       setSubmissionOutcome({ ok: true, message: msg, uploadId: localId });
       addToast({
         title: 'Content Staged Locally',
-        description: 'Added to Moderation History (no fake AI result generated).',
+        description: 'Added to Moderation History.',
         variant: 'info',
       });
       return;
@@ -524,16 +563,15 @@ export function ContentScannerPage() {
     });
 
     if (result.ok && result.record) {
-      setShowDemoData(false);
       prependLiveRecord(result.record);
       void refreshRecords();
       addToast({
         title:
           result.processingState === 'Queued'
-            ? 'Moderation Job Queued'
+            ? 'Analysis Queued'
             : result.processingState === 'Failed'
-              ? 'Upload Saved — Webhook Failed'
-              : 'Saved to Supabase',
+              ? 'Submitted With Warning'
+              : 'Content Submitted',
         description: result.message,
         variant: result.processingState === 'Failed' ? 'warning' : 'success',
       });
@@ -554,7 +592,7 @@ export function ContentScannerPage() {
     setScannerState('VisualPreview');
     setScannerProgress(10);
     setStatusMessage(
-      'Running radar & progress ring animation preview. No AI analysis is performed.'
+      'Running radar & progress ring animation preview.'
     );
 
     let pct = 10;
@@ -598,41 +636,43 @@ export function ContentScannerPage() {
 
   return (
     <DashboardLayout>
-      <PageTransition className="space-y-6">
-        {/* Page Heading */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl font-extrabold text-[#0F172A] sm:text-2xl">
-                Multi-Modal Content Scanner
-              </h2>
-              <StatusBadge status="CONNECTED" size="md" />
-            </div>
-            <p className="mt-1 text-sm text-[#64748B]">
-              Upload images, videos, audio, and text into private user-scoped
-              Supabase Storage and queue submissions for Edge Function analysis.
-            </p>
-          </div>
+      <PageTransition>
+        <StudioHeroScene
+          photoSrc="/photos/scanner-studio.jpg"
+          sceneWord="SCANNER"
+          eyebrow="Optical Darkroom Bench"
+          title="Multi-Modal Content Scanner"
+          subtitle="Submit images, videos, spoken speech, or text to check Approved, Blocked, or selective AI-Repaired status."
+          iconSrc="/photos/icon-image.png"
+          badge={<StatusBadge status="CONNECTED" size="md" />}
+          nearPropSrc="/photos/near-2.png"
+          compact
+          actions={
+            <AnimatedButton
+              variant="outline"
+              size="sm"
+              leftIcon={<Eye className="h-4 w-4 text-[#D2AA77]" />}
+              onClick={handleRunVisualAnimationPreview}
+            >
+              Preview Scanner Animation
+            </AnimatedButton>
+          }
+        />
 
-          <AnimatedButton
-            variant="outline"
-            size="sm"
-            leftIcon={<Eye className="h-4 w-4 text-[#2563EB]" />}
-            onClick={handleRunVisualAnimationPreview}
-          >
-            Preview Scanner Animation
-          </AnimatedButton>
-        </div>
+        <div className="mx-auto max-w-7xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
 
-        {/* 4 Content Tabs */}
+        {/* 3 Sculptural Content Modality Studio Cards */}
         <div
           role="tablist"
           aria-label="Content Scanner Modalities"
-          className="flex flex-wrap gap-2 rounded-2xl border border-[#E2E8F0] bg-white p-1.5 shadow-2xs"
+          className="grid gap-3 sm:grid-cols-3"
         >
           {SCANNER_TABS.map((tab) => {
-            const Icon = tab.icon;
             const active = activeTab === tab.id;
+            const resolvedIcon =
+              tab.id === 'media' && mediaKind === 'audio'
+                ? '/photos/icon-audio.png'
+                : tab.imageSrc;
             return (
               <button
                 key={tab.id}
@@ -641,23 +681,54 @@ export function ContentScannerPage() {
                 aria-selected={active}
                 onClick={() => {
                   setActiveTab(tab.id);
+                  setSearchParams(
+                    tab.id === 'media'
+                      ? { tab: 'media', mode: mediaKind }
+                      : { tab: tab.id }
+                  );
                   setSubmissionOutcome(null);
                 }}
-                className={`relative flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold whitespace-nowrap transition-colors sm:text-sm ${
+                className={`group relative flex items-center gap-3.5 overflow-hidden rounded-2xl border p-3.5 text-left backdrop-blur-xl transition-all duration-200 ${
                   active
-                    ? 'text-[#2563EB]'
-                    : 'text-[#64748B] hover:text-[#0F172A]'
+                    ? 'border-[#D2AA77]/60 bg-[#241F1A]/85 shadow-[0_14px_30px_-10px_rgba(210,170,119,0.22)]'
+                    : 'border-[#EDE3D5]/12 bg-[#1A1714]/68 hover:border-[#EDE3D5]/28 hover:bg-[#221E1A]/78'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="scannerActiveTabPill"
-                    transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#2563EB]/10 via-[#4F46E5]/8 to-[#7C3AED]/10 ring-1 ring-[#2563EB]/20"
+                    transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                    className="pointer-events-none absolute inset-x-4 top-0 h-[2px] rounded-full bg-[#D2AA77]"
                   />
                 )}
-                <Icon className="relative z-10 h-4 w-4" />
-                <span className="relative z-10">{tab.label}</span>
+                <div
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border p-1 transition-transform duration-300 group-hover:scale-105 ${
+                    active
+                      ? 'border-[#D2AA77]/40 bg-[#141210]/90'
+                      : 'border-[#EDE3D5]/10 bg-[#141210]/70'
+                  }`}
+                >
+                  <img
+                    src={resolvedIcon}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-full w-full object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.65)]"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`truncate text-sm font-bold ${
+                      active
+                        ? 'text-[#EDE3D5]'
+                        : 'text-[#D6C7B3] group-hover:text-[#EDE3D5]'
+                    }`}
+                  >
+                    {tab.label}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] text-[#A79986]">
+                    {tab.subtitle}
+                  </p>
+                </div>
               </button>
             );
           })}
@@ -671,12 +742,11 @@ export function ContentScannerPage() {
               {activeTab === 'image' && (
                 <div className="space-y-5">
                   <div>
-                    <h3 className="text-base font-bold text-[#0F172A]">
+                    <h3 className="text-base font-bold text-[#EDE3D5]">
                       Image Moderation Upload
                     </h3>
-                    <p className="text-xs text-[#64748B]">
-                      Private Bucket: <code className="font-mono">uploaded-images</code>{' '}
-                      &bull; PNG, JPG, WEBP, GIF up to 25 MB
+                    <p className="text-xs text-[#C8B9A6]">
+                      Accepted formats: PNG, JPG, WEBP, GIF up to 25 MB
                     </p>
                   </div>
 
@@ -695,7 +765,7 @@ export function ContentScannerPage() {
                           <img
                             src={imagePreviewUrl}
                             alt={imageFile?.name ?? 'Uploaded image preview'}
-                            className="max-h-72 rounded-xl border border-[#E2E8F0] object-contain shadow-xs"
+                            className="max-h-72 rounded-xl border border-[#EDE3D5]/14 object-contain"
                           />
                         </div>
                       )
@@ -703,9 +773,9 @@ export function ContentScannerPage() {
                   />
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <span className="text-xs text-[#64748B]">
+                    <span className="text-xs text-[#C8B9A6]">
                       {imageFile
-                        ? 'Stored privately under your user ID folder upon submission.'
+                        ? 'Image ready for safety inspection.'
                         : 'Select an image file to upload.'}
                     </span>
                     <AnimatedButton
@@ -725,30 +795,31 @@ export function ContentScannerPage() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-bold text-[#0F172A]">
+                        <h3 className="text-base font-bold text-[#EDE3D5]">
                           Video &amp; Audio Moderation Upload
                         </h3>
-                        <span className="rounded-full bg-[#2563EB]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB]">
+                        <span className="rounded-full border border-[#D2AA77]/35 bg-[#D2AA77]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#D2AA77]">
                           {mediaKind === 'video'
                             ? 'Video + Audio Track Mode'
                             : 'Audio Track Mode'}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-[#64748B]">
-                        Videos (<code className="font-mono">original-media</code>, MP4/WEBM/MOV up to 200 MB) extract audio to{' '}
-                        <code className="font-mono">processed-audio</code> and analyze frames (<code className="font-mono">extracted-frames</code>) &amp; speech separately. Standalone audio (<code className="font-mono">processed-audio</code>) is also supported here.
+                      <p className="mt-1 text-xs text-[#C8B9A6]">
+                        Videos (MP4, WEBM, MOV up to 200 MB) check visual frames
+                        and audio together, with automated AI repair when partial
+                        violations are detected.
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <Languages className="h-4 w-4 text-[#2563EB]" />
+                      <Languages className="h-4 w-4 text-[#D2AA77]" />
                       <select
                         value={textLanguage}
                         onChange={(e) =>
                           setTextLanguage(e.target.value as TextLanguage)
                         }
                         aria-label="Audio speech language hint"
-                        className="h-9 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                        className="h-9 rounded-xl border border-[#EDE3D5]/16 bg-[#151311] px-3 text-xs font-semibold text-[#EDE3D5] focus:border-[#D2AA77] focus:outline-none"
                       >
                         {TEXT_LANGUAGES.map((lang) => (
                           <option key={lang} value={lang}>
@@ -760,35 +831,47 @@ export function ContentScannerPage() {
                   </div>
 
                   {/* Quick Selector for Video+Audio vs Standalone Audio */}
-                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1">
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#EDE3D5]/12 bg-[#151311]/80 p-1.5">
                     <button
                       type="button"
                       onClick={() => {
                         setMediaKind('video');
+                        setSearchParams({ tab: 'media', mode: 'video' });
                         setAudioError(null);
                       }}
-                      className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition-colors ${
+                      className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition-all ${
                         mediaKind === 'video'
-                          ? 'bg-white text-[#2563EB] shadow-2xs ring-1 ring-[#2563EB]/20'
-                          : 'text-[#64748B] hover:text-[#0F172A]'
+                          ? 'bg-[#D2AA77] text-[#171513] shadow-sm'
+                          : 'text-[#C8B9A6] hover:text-[#EDE3D5]'
                       }`}
                     >
-                      <Video className="h-3.5 w-3.5" />
+                      <img
+                        src="/photos/icon-video.png"
+                        alt=""
+                        aria-hidden="true"
+                        className="h-4 w-4 object-contain"
+                      />
                       Video (Frames + Audio)
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         setMediaKind('audio');
+                        setSearchParams({ tab: 'media', mode: 'audio' });
                         setVideoError(null);
                       }}
-                      className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition-colors ${
+                      className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition-all ${
                         mediaKind === 'audio'
-                          ? 'bg-white text-[#7C3AED] shadow-2xs ring-1 ring-[#7C3AED]/20'
-                          : 'text-[#64748B] hover:text-[#0F172A]'
+                          ? 'bg-[#D2AA77] text-[#171513] shadow-sm'
+                          : 'text-[#C8B9A6] hover:text-[#EDE3D5]'
                       }`}
                     >
-                      <Mic className="h-3.5 w-3.5" />
+                      <img
+                        src="/photos/icon-audio.png"
+                        alt=""
+                        aria-hidden="true"
+                        className="h-4 w-4 object-contain"
+                      />
                       Audio Only
                     </button>
                   </div>
@@ -827,7 +910,7 @@ export function ContentScannerPage() {
                             onPlay={() => setVideoPlaying(true)}
                             onPause={() => setVideoPlaying(false)}
                             onEnded={() => setVideoPlaying(false)}
-                            className="max-h-72 w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9]"
+                            className="max-h-72 w-full rounded-xl border border-[#EDE3D5]/14 bg-black"
                           />
                           <div className="flex items-center justify-between">
                             <AnimatedButton
@@ -844,7 +927,7 @@ export function ContentScannerPage() {
                             >
                               {videoPlaying ? 'Pause Video' : 'Play Video'}
                             </AnimatedButton>
-                            <span className="font-mono text-xs text-[#64748B]">
+                            <span className="font-mono text-xs text-[#C8B9A6]">
                               Duration:{' '}
                               {videoDuration !== null
                                 ? formatDuration(videoDuration)
@@ -852,30 +935,41 @@ export function ContentScannerPage() {
                             </span>
                           </div>
 
-                          {/* Dual-Stream Extraction Pipeline Info */}
                           <div className="grid gap-2.5 sm:grid-cols-2">
-                            <div className="rounded-xl border border-[#2563EB]/20 bg-[#EFF6FF]/65 p-3">
-                              <div className="flex items-center gap-1.5 text-xs font-bold text-[#1D4ED8]">
-                                <Video className="h-3.5 w-3.5" />
-                                Stream 1: Video Frames
+                            <div className="rounded-xl border border-[#EDE3D5]/12 bg-[#1A1714]/85 p-3">
+                              <div className="flex items-center gap-2 text-xs font-bold text-[#D2AA77]">
+                                <img
+                                  src="/photos/icon-blur-frame.png"
+                                  alt=""
+                                  aria-hidden="true"
+                                  className="h-5 w-5 object-contain"
+                                />
+                                Visual Inspection
                               </div>
-                              <p className="mt-1 text-[11px] leading-relaxed text-[#475569]">
-                                Visual frames analyzed separately for nudity, explicit visuals &amp; harmful imagery (<code className="font-mono">extracted-frames</code>).
+                              <p className="mt-1 text-[11px] leading-relaxed text-[#C8B9A6]">
+                                Frames scanned for explicit visuals, violence, and
+                                harmful imagery with selective blur repair.
                               </p>
                             </div>
-                            <div className="rounded-xl border border-[#7C3AED]/20 bg-[#F5F3FF]/75 p-3">
-                              <div className="flex items-center gap-1.5 text-xs font-bold text-[#6D28D9]">
-                                <Mic className="h-3.5 w-3.5" />
-                                Stream 2: Extracted Audio
+                            <div className="rounded-xl border border-[#EDE3D5]/12 bg-[#1A1714]/85 p-3">
+                              <div className="flex items-center gap-2 text-xs font-bold text-[#D2AA77]">
+                                <img
+                                  src="/photos/icon-mute-audio.png"
+                                  alt=""
+                                  aria-hidden="true"
+                                  className="h-5 w-5 object-contain"
+                                />
+                                Speech Inspection
                               </div>
-                              <p className="mt-1 text-[11px] leading-relaxed text-[#475569]">
-                                Audio track extracted (<code className="font-mono">processed-audio</code>) &amp; transcribed ({textLanguage}) for abuse, hate speech &amp; threats.
+                              <p className="mt-1 text-[11px] leading-relaxed text-[#C8B9A6]">
+                                Spoken speech transcribed ({textLanguage}) for
+                                abuse, hate speech &amp; threats with selective mute repair.
                               </p>
                             </div>
                           </div>
                         </div>
                       ) : mediaKind === 'audio' && audioPreviewUrl ? (
-                        <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
+                        <div className="space-y-3 rounded-xl border border-[#EDE3D5]/12 bg-[#1E1B18] p-4">
                           <audio
                             ref={audioRef}
                             src={audioPreviewUrl}
@@ -900,7 +994,7 @@ export function ContentScannerPage() {
                             >
                               {audioPlaying ? 'Pause Audio' : 'Play Audio'}
                             </AnimatedButton>
-                            <span className="font-mono text-xs text-[#64748B]">
+                            <span className="font-mono text-xs text-[#C8B9A6]">
                               Duration:{' '}
                               {audioDuration !== null
                                 ? formatDuration(audioDuration)
@@ -913,11 +1007,11 @@ export function ContentScannerPage() {
                   />
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <span className="text-xs text-[#64748B]">
+                    <span className="text-xs text-[#C8B9A6]">
                       {videoFile
-                        ? 'Video + embedded audio ready for dual-stream n8n extraction.'
+                        ? 'Video + embedded audio ready for dual-stream verification.'
                         : audioFile
-                          ? 'Audio playback active via HTML5 <audio> element.'
+                          ? 'Audio track ready for speech inspection.'
                           : 'Select a video (frames + audio) or audio file to upload.'}
                     </span>
                     <AnimatedButton
@@ -938,24 +1032,23 @@ export function ContentScannerPage() {
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-base font-bold text-[#0F172A]">
+                      <h3 className="text-base font-bold text-[#EDE3D5]">
                         Multilingual Text Moderation
                       </h3>
-                      <p className="text-xs text-[#64748B]">
-                        Saved directly to <code className="font-mono">content_uploads</code>{' '}
-                        across Hindi, English, Hinglish, or Auto Detect
+                      <p className="text-xs text-[#C8B9A6]">
+                        Inspect text across Hindi, English, Hinglish, or Auto Detect
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <Languages className="h-4 w-4 text-[#2563EB]" />
+                      <Languages className="h-4 w-4 text-[#D2AA77]" />
                       <select
                         value={textLanguage}
                         onChange={(e) =>
                           setTextLanguage(e.target.value as TextLanguage)
                         }
                         aria-label="Select text language"
-                        className="h-9 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                        className="h-9 rounded-xl border border-[#EDE3D5]/16 bg-[#151311] px-3 text-xs font-semibold text-[#EDE3D5] focus:border-[#D2AA77] focus:outline-none"
                       >
                         {TEXT_LANGUAGES.map((lang) => (
                           <option key={lang} value={lang}>
@@ -974,25 +1067,25 @@ export function ContentScannerPage() {
                         setTextInput(e.target.value);
                         if (textError) setTextError(null);
                       }}
-                      placeholder="Paste or type comments, captions, transcripts, or user messages in Hindi, English, or Hinglish..."
+                      placeholder="Paste or type comments, captions, transcripts, or messages in Hindi, English, or Hinglish..."
                       aria-label="Text content for moderation"
-                      className={`w-full rounded-2xl border bg-[#F8FAFC] p-4 text-sm leading-relaxed text-[#0F172A] placeholder:text-[#94A3B8] focus:bg-white focus:ring-3 focus:outline-none ${
+                      className={`w-full rounded-2xl border bg-[#151311] p-4 text-sm leading-relaxed text-[#EDE3D5] placeholder:text-[#9C8E7D] focus:ring-2 focus:outline-none ${
                         textError
-                          ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/15'
-                          : 'border-[#E2E8F0] focus:border-[#2563EB] focus:ring-[#2563EB]/15'
+                          ? 'border-red-500/60 focus:border-red-400 focus:ring-red-500/20'
+                          : 'border-[#EDE3D5]/16 focus:border-[#D2AA77] focus:ring-[#D2AA77]/20'
                       }`}
                     />
                     <div className="mt-1.5 flex items-center justify-between text-xs">
                       <span
                         className={
                           textInput.length > MAX_TEXT_CHARS
-                            ? 'font-semibold text-[#DC2626]'
-                            : 'text-[#64748B]'
+                            ? 'font-semibold text-red-400'
+                            : 'text-[#C8B9A6]'
                         }
                       >
                         {textInput.length.toLocaleString()} /{' '}
                         {MAX_TEXT_CHARS.toLocaleString()} characters • Language:{' '}
-                        <strong className="text-[#0F172A]">
+                        <strong className="text-[#EDE3D5]">
                           {textLanguage}
                         </strong>
                       </span>
@@ -1004,7 +1097,7 @@ export function ContentScannerPage() {
                             setTextError(null);
                             resetPipelineIndicators();
                           }}
-                          className="inline-flex items-center gap-1 font-semibold text-[#DC2626] hover:underline"
+                          className="inline-flex items-center gap-1 font-semibold text-red-400 hover:underline"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Clear Text
@@ -1012,7 +1105,7 @@ export function ContentScannerPage() {
                       )}
                     </div>
                     {textError && (
-                      <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#DC2626]">
+                      <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-red-400">
                         <AlertCircle className="h-3.5 w-3.5" />
                         {textError}
                       </p>
@@ -1024,11 +1117,11 @@ export function ContentScannerPage() {
                       type="button"
                       onClick={() => {
                         setTextInput(
-                          'Hello team, please review this multilingual sample text in English and Hinglish for policy validation.'
+                          'Hello team, please review this multilingual sample text in English and Hinglish for content safety check.'
                         );
                         setTextError(null);
                       }}
-                      className="text-xs font-semibold text-[#2563EB] hover:underline"
+                      className="text-xs font-semibold text-[#D2AA77] hover:underline"
                     >
                       Insert Sample Text
                     </button>
@@ -1045,49 +1138,49 @@ export function ContentScannerPage() {
                 </div>
               )}
 
-              {/* Honest Supabase Upload / Edge Function / Live n8n Result Banner */}
+              {/* Analysis Outcome Banner */}
               {submissionOutcome && (
                 <div
                   role="status"
                   className={`mt-5 rounded-2xl border p-4 ${
                     trackedRecord?.hasModerationResult
                       ? trackedRecord.decision === 'APPROVED'
-                        ? 'border-[#16A34A]/30 bg-[#16A34A]/8 text-[#166534]'
+                        ? 'border-emerald-500/30 bg-[#1B221D] text-emerald-200'
                         : trackedRecord.decision === 'BLOCKED'
-                          ? 'border-[#DC2626]/30 bg-[#DC2626]/8 text-[#991B1B]'
+                          ? 'border-red-500/30 bg-[#231919] text-red-200'
                           : trackedRecord.decision === 'NEEDS REVIEW'
-                            ? 'border-[#D97706]/30 bg-[#D97706]/8 text-[#92400E]'
-                            : 'border-[#CBD5E1] bg-[#F1F5F9] text-[#334155]'
+                            ? 'border-[#D2AA77]/35 bg-[#221E19] text-[#E6C79C]'
+                            : 'border-[#EDE3D5]/16 bg-[#1E1B18] text-[#EDE3D5]'
                       : submissionOutcome.ok
-                        ? 'border-[#2563EB]/25 bg-[#EFF6FF]/80 text-[#1E3A8A]'
-                        : 'border-[#DC2626]/30 bg-[#DC2626]/8 text-[#991B1B]'
+                        ? 'border-[#D2AA77]/30 bg-[#221E19] text-[#EDE3D5]'
+                        : 'border-red-500/30 bg-[#231919] text-red-200'
                   }`}
                 >
                   <div className="flex items-start gap-3">
                     {trackedRecord?.hasModerationResult ? (
                       trackedRecord.decision === 'APPROVED' ? (
-                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#16A34A]" />
+                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
                       ) : trackedRecord.decision === 'NEEDS REVIEW' ? (
-                        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]" />
+                        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#D2AA77]" />
                       ) : (
-                        <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#DC2626]" />
+                        <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
                       )
                     ) : submissionOutcome.ok ? (
-                      <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#2563EB]" />
+                      <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#D2AA77]" />
                     ) : (
-                      <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-[#DC2626]" />
+                      <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
                     )}
 
                     <div className="min-w-0 flex-1 text-xs leading-relaxed">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-bold">
+                          <p className="font-bold text-[#EDE3D5]">
                             {trackedRecord?.hasModerationResult
                               ? 'AI Moderation Result Received'
                               : submissionOutcome.ok
                                 ? submissionOutcome.uploadId?.startsWith('local-')
                                   ? 'Content Staged Locally'
-                                  : 'Queued in n8n Workflow (Awaiting Result)'
+                                  : 'Submitted & Analyzing Content'
                                 : 'Upload Could Not Complete'}
                           </p>
                           {trackedRecord && (
@@ -1107,7 +1200,7 @@ export function ContentScannerPage() {
                             <button
                               type="button"
                               onClick={() => void refreshRecords()}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2563EB]/25 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#2563EB] hover:bg-[#EFF6FF]"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EDE3D5]/18 bg-[#171513] px-2.5 py-1 text-[11px] font-semibold text-[#D2AA77] hover:border-[#D2AA77]/45"
                             >
                               <RefreshCw
                                 className={`h-3 w-3 ${loadingRecords ? 'animate-spin' : ''}`}
@@ -1117,12 +1210,42 @@ export function ContentScannerPage() {
                           )}
                       </div>
 
-                      <p className="mt-1.5">{submissionOutcome.message}</p>
+                      <p className="mt-1.5 text-[#C8B9A6]">{submissionOutcome.message}</p>
+
+                      {trackedRecord?.hasModerationResult &&
+                        trackedRecord.contentType === 'video' && (
+                          <VideoModalitySummary
+                            record={trackedRecord}
+                            compact
+                          />
+                        )}
+
+                      {trackedRecord?.crossModalReport && (
+                        <CrossModalReportCard
+                          report={trackedRecord.crossModalReport}
+                          compact
+                        />
+                      )}
+
+                      {trackedRecord?.repairPlan && (
+                        <ContentRepairPlanCard plan={trackedRecord.repairPlan} />
+                      )}
+
+                      {trackedRecord?.decision === 'BLOCKED' &&
+                        !trackedRecord?.repairPlan &&
+                        repairPlanError && (
+                          <div className="mt-3 rounded-xl border border-[#D2AA77]/35 bg-[#D2AA77]/12 p-3 text-xs text-[#E6C79C]">
+                            <p className="font-bold">
+                              Repair status currently unavailable
+                            </p>
+                            <p className="mt-0.5">{repairPlanError}</p>
+                          </div>
+                        )}
 
                       {trackedRecord?.hasModerationResult && (
-                        <div className="mt-3 grid gap-2 rounded-xl border border-black/10 bg-white/85 p-3 text-[#0F172A] sm:grid-cols-3">
+                        <div className="mt-3 grid gap-2 rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-3 text-[#EDE3D5] sm:grid-cols-3">
                           <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#A79986]">
                               Confidence
                             </span>
                             <p className="mt-0.5 font-mono text-sm font-bold">
@@ -1132,7 +1255,7 @@ export function ContentScannerPage() {
                             </p>
                           </div>
                           <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#A79986]">
                               Severity
                             </span>
                             <p className="mt-0.5 text-sm font-bold">
@@ -1140,8 +1263,8 @@ export function ContentScannerPage() {
                             </p>
                           </div>
                           <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-                              Primary Category
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#A79986]">
+                              Primary Finding
                             </span>
                             <p className="mt-0.5 text-sm font-bold">
                               {trackedRecord.primaryCategory === 'None'
@@ -1155,7 +1278,7 @@ export function ContentScannerPage() {
                               {trackedRecord.detectedCategories.map((cat) => (
                                 <span
                                   key={cat}
-                                  className="rounded-lg border border-[#DC2626]/20 bg-[#FEE2E2]/50 px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C]"
+                                  className="rounded-lg border border-red-500/30 bg-red-500/12 px-2 py-0.5 text-[11px] font-semibold text-red-300"
                                 >
                                   {cat}
                                 </span>
@@ -1164,15 +1287,15 @@ export function ContentScannerPage() {
                           )}
 
                           {trackedRecord.detectedText && (
-                            <div className="border-t border-[#E2E8F0] pt-2 sm:col-span-3">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                            <div className="border-t border-[#EDE3D5]/10 pt-2 sm:col-span-3">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#A79986]">
                                 {trackedRecord.contentType === 'video'
                                   ? 'Extracted Audio Transcript'
                                   : trackedRecord.contentType === 'audio'
                                     ? 'Audio Speech Transcript'
                                     : 'Detected Text'}
                               </span>
-                              <p className="mt-0.5 font-mono text-[11px] text-[#334155]">
+                              <p className="mt-0.5 font-mono text-[11px] text-[#EDE3D5]">
                                 {trackedRecord.detectedText}
                               </p>
                             </div>
@@ -1180,9 +1303,9 @@ export function ContentScannerPage() {
 
                           {trackedRecord.timestamps &&
                             trackedRecord.timestamps.length > 0 && (
-                              <div className="border-t border-[#E2E8F0] pt-2 sm:col-span-3">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-                                  Frame &amp; Audio Track Findings (
+                              <div className="border-t border-[#EDE3D5]/10 pt-2 sm:col-span-3">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-[#A79986]">
+                                  Frame &amp; Audio Findings (
                                   {trackedRecord.timestamps.length})
                                 </span>
                                 <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2">
@@ -1191,9 +1314,9 @@ export function ContentScannerPage() {
                                     .map((finding, idx) => (
                                       <div
                                         key={idx}
-                                        className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px]"
+                                        className="rounded-lg border border-[#EDE3D5]/10 bg-[#1E1B18] px-2.5 py-1.5 text-[11px]"
                                       >
-                                        <span className="font-bold text-[#2563EB]">
+                                        <span className="font-bold text-[#D2AA77]">
                                           {finding.source === 'video_frame'
                                             ? 'Video Frame'
                                             : finding.source === 'audio_track'
@@ -1203,7 +1326,7 @@ export function ContentScannerPage() {
                                         &bull; {finding.category} (
                                         {finding.severity})
                                         {finding.note && (
-                                          <p className="mt-0.5 truncate text-[#475569]">
+                                          <p className="mt-0.5 truncate text-[#C8B9A6]">
                                             {finding.note}
                                           </p>
                                         )}
@@ -1218,9 +1341,9 @@ export function ContentScannerPage() {
                       {submissionOutcome.ok &&
                         !trackedRecord?.hasModerationResult &&
                         !submissionOutcome.uploadId?.startsWith('local-') && (
-                          <p className="mt-1.5 text-[11px] text-[#1D4ED8]/80">
-                            Auto-checking Supabase every 3 seconds. Final verdict appears here automatically as soon as your n8n workflow saves to{' '}
-                            <code className="font-mono font-semibold">moderation_results</code>.
+                          <p className="mt-1.5 text-[11px] text-[#D2AA77]/90">
+                            Auto-refreshing every 3 seconds. Your Approved, Blocked,
+                            or Repaired result will appear here as soon as analysis finishes.
                           </p>
                         )}
 
@@ -1228,16 +1351,16 @@ export function ContentScannerPage() {
                         {submissionOutcome.uploadId && (
                           <Link
                             to={`/app/reports/${submissionOutcome.uploadId}`}
-                            className="font-bold text-[#2563EB] hover:underline"
+                            className="font-bold text-[#D2AA77] hover:underline"
                           >
                             {trackedRecord?.hasModerationResult
                               ? 'Open Full Moderation Report →'
-                              : 'Open Saved Record Report →'}
+                              : 'Open Report Status →'}
                           </Link>
                         )}
                         <Link
                           to="/app/history"
-                          className="font-bold text-[#7C3AED] hover:underline"
+                          className="font-bold text-[#EDE3D5] hover:text-[#D2AA77] hover:underline"
                         >
                           View Moderation History &rarr;
                         </Link>
@@ -1248,50 +1371,29 @@ export function ContentScannerPage() {
               )}
             </GlassCard>
 
-            {/* Supported Moderation Categories Reference */}
+            {/* Safety Categories Reference (Read-Only for Users) */}
             <GlassCard>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4.5 w-4.5 text-[#2563EB]" />
-                  <h3 className="text-sm font-bold text-[#0F172A]">
-                    Configured Policy Categories Checked
-                  </h3>
-                </div>
-                <Link
-                  to="/app/policies"
-                  className="text-xs font-semibold text-[#2563EB] hover:underline"
-                >
-                  Adjust Rules
-                </Link>
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4.5 w-4.5 text-[#D2AA77]" />
+                <h3 className="text-sm font-bold text-[#EDE3D5]">
+                  Safety Categories Inspected
+                </h3>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
-                {SUPPORTED_CATEGORIES.map((cat) => {
-                  const rule = policies.find(
-                    (p) =>
-                      p.category.toLowerCase() === cat.toLowerCase() ||
-                      (cat === 'Sexual / Explicit Content' &&
-                        p.category === 'Sexual Content')
-                  );
-                  const enabled = rule ? rule.enabled : true;
-                  return (
-                    <span
-                      key={cat}
-                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-                        enabled
-                          ? 'border-[#2563EB]/20 bg-[#EFF6FF] text-[#1D4ED8]'
-                          : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8] line-through'
-                      }`}
-                    >
-                      <Sparkles className="h-3 w-3" />
-                      {cat}
-                    </span>
-                  );
-                })}
+                {SUPPORTED_CATEGORIES.map((cat) => (
+                  <span
+                    key={cat}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#EDE3D5]/14 bg-[#171513] px-3 py-1.5 text-xs font-semibold text-[#EDE3D5]"
+                  >
+                    <Sparkles className="h-3 w-3 text-[#D2AA77]" />
+                    {cat}
+                  </span>
+                ))}
               </div>
             </GlassCard>
           </div>
 
-          {/* Right: Live Light-Theme Scanner Animation & Pipeline */}
+          {/* Right: Live Scanner Telemetry & Pipeline */}
           <div className="space-y-4 lg:col-span-5">
             <ScannerAnimation
               state={scannerState}
@@ -1303,11 +1405,11 @@ export function ContentScannerPage() {
             <GlassCard padding="sm">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-bold text-[#0F172A]">
-                    Visual Scanner Preview Controls
+                  <p className="text-xs font-bold text-[#EDE3D5]">
+                    Scanner Animation Preview
                   </p>
-                  <p className="text-[11px] text-[#64748B]">
-                    Preview scanning animations independently of Edge Function AI
+                  <p className="text-[11px] text-[#C8B9A6]">
+                    Test radar &amp; ring indicators locally
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1330,6 +1432,7 @@ export function ContentScannerPage() {
               </div>
             </GlassCard>
           </div>
+        </div>
         </div>
       </PageTransition>
     </DashboardLayout>

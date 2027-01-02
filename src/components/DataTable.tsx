@@ -96,28 +96,28 @@ export function DataTable<T>({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xs">
+    <div className="overflow-hidden rounded-2xl border border-[#EDE3D5]/12 bg-[#1E1B18] shadow-lg shadow-black/35">
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left">
           <thead>
-            <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC]">
+            <tr className="border-b border-[#EDE3D5]/10 bg-[#171513]">
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className={`px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-[#64748B] ${col.className ?? ''}`}
+                  className={`px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-[#C8B9A6] ${col.className ?? ''}`}
                 >
                   {col.sortable && col.sortValue ? (
                     <button
                       type="button"
                       onClick={() => handleSort(col.key)}
-                      className="inline-flex items-center gap-1.5 transition-colors hover:text-[#0F172A]"
+                      className="inline-flex items-center gap-1.5 transition-colors hover:text-[#EDE3D5]"
                     >
                       <span>{col.header}</span>
                       {sortKey === col.key ? (
                         sortDir === 'asc' ? (
-                          <ArrowUp className="h-3.5 w-3.5 text-[#2563EB]" />
+                          <ArrowUp className="h-3.5 w-3.5 text-[#D2AA77]" />
                         ) : (
-                          <ArrowDown className="h-3.5 w-3.5 text-[#2563EB]" />
+                          <ArrowDown className="h-3.5 w-3.5 text-[#D2AA77]" />
                         )
                       ) : (
                         <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
@@ -131,19 +131,19 @@ export function DataTable<T>({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-[#F1F5F9]">
+          <tbody className="divide-y divide-[#EDE3D5]/8">
             {pagedRows.map((row, idx) => (
               <motion.tr
                 key={rowKey(row)}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.22, delay: idx * 0.03 }}
-                className="transition-colors hover:bg-[#F8FAFC]/90"
+                className="transition-colors hover:bg-[#25211C]"
               >
                 {columns.map((col) => (
                   <td
                     key={col.key}
-                    className={`px-4 ${compact ? 'py-2.5' : 'py-3.5'} text-sm text-[#0F172A] ${col.className ?? ''}`}
+                    className={`px-4 ${compact ? 'py-2.5' : 'py-3.5'} text-sm text-[#EDE3D5] ${col.className ?? ''}`}
                   >
                     {col.render(row)}
                   </td>
@@ -155,18 +155,18 @@ export function DataTable<T>({
       </div>
 
       {/* Pagination Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-xs text-[#64748B]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EDE3D5]/10 bg-[#171513] px-4 py-3 text-xs text-[#C8B9A6]">
         <span>
           Showing{' '}
-          <strong className="font-semibold text-[#0F172A]">
+          <strong className="font-semibold text-[#EDE3D5]">
             {(safePage - 1) * pageSize + 1}
           </strong>
           –
-          <strong className="font-semibold text-[#0F172A]">
+          <strong className="font-semibold text-[#EDE3D5]">
             {Math.min(safePage * pageSize, sortedData.length)}
           </strong>{' '}
           of{' '}
-          <strong className="font-semibold text-[#0F172A]">
+          <strong className="font-semibold text-[#EDE3D5]">
             {sortedData.length}
           </strong>{' '}
           records
@@ -177,19 +177,19 @@ export function DataTable<T>({
             type="button"
             disabled={safePage <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-medium text-[#0F172A] transition-colors hover:bg-[#F1F5F9] disabled:opacity-45"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EDE3D5]/15 bg-[#231F1B] px-2.5 font-medium text-[#EDE3D5] transition-colors hover:border-[#D2AA77]/45 disabled:opacity-45"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
             Prev
           </button>
-          <span className="px-2 font-medium text-[#0F172A]">
+          <span className="px-2 font-medium text-[#EDE3D5]">
             Page {safePage} / {totalPages}
           </span>
           <button
             type="button"
             disabled={safePage >= totalPages}
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-medium text-[#0F172A] transition-colors hover:bg-[#F1F5F9] disabled:opacity-45"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EDE3D5]/15 bg-[#231F1B] px-2.5 font-medium text-[#EDE3D5] transition-colors hover:border-[#D2AA77]/45 disabled:opacity-45"
           >
             Next
             <ChevronRight className="h-3.5 w-3.5" />

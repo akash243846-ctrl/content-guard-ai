@@ -17,7 +17,6 @@ import {
 import { BarChart3 } from 'lucide-react';
 import { EmptyState } from './EmptyState';
 import { GlassCard } from './GlassCard';
-import { StatusBadge } from './StatusBadge';
 
 export type ChartVariant = 'area' | 'bar' | 'donut';
 
@@ -26,7 +25,6 @@ interface AnalyticsChartProps {
   subtitle?: string;
   variant: ChartVariant;
   data: Array<Record<string, unknown>>;
-  isDemoData?: boolean;
   headerAction?: ReactNode;
   height?: number;
   dataKeys?: Array<{ key: string; name: string; color: string }>;
@@ -42,7 +40,6 @@ export function AnalyticsChart({
   subtitle,
   variant,
   data,
-  isDemoData = false,
   headerAction,
   height = 280,
   dataKeys = [],
@@ -50,20 +47,17 @@ export function AnalyticsChart({
   pieNameKey = 'name',
   pieValueKey = 'value',
   emptyTitle = 'No moderation telemetry available',
-  emptyDescription = 'Switch to DEMO DATA or connect your live backend to populate charts.',
+  emptyDescription = 'Scan content in the Studio to populate live charts.',
 }: AnalyticsChartProps) {
   return (
     <GlassCard padding="md" className="flex flex-col">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-bold text-[#0F172A] sm:text-base">
-              {title}
-            </h3>
-            {isDemoData && <StatusBadge status="DEMO DATA" size="sm" />}
-          </div>
+          <h3 className="text-sm font-bold text-[#EDE3D5] sm:text-base">
+            {title}
+          </h3>
           {subtitle && (
-            <p className="mt-0.5 text-xs text-[#64748B]">{subtitle}</p>
+            <p className="mt-0.5 text-xs text-[#C8B9A6]">{subtitle}</p>
           )}
         </div>
         {headerAction}
@@ -108,28 +102,28 @@ export function AnalyticsChart({
                 </defs>
                 <CartesianGrid
                   strokeDasharray="3 3"
-                  stroke="#E2E8F0"
+                  stroke="rgba(237, 227, 213, 0.08)"
                   vertical={false}
                 />
                 <XAxis
                   dataKey={xAxisKey}
-                  tick={{ fill: '#64748B', fontSize: 12 }}
-                  axisLine={{ stroke: '#E2E8F0' }}
+                  tick={{ fill: '#C8B9A6', fontSize: 12 }}
+                  axisLine={{ stroke: 'rgba(237, 227, 213, 0.14)' }}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fill: '#64748B', fontSize: 12 }}
+                  tick={{ fill: '#C8B9A6', fontSize: 12 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#E2E8F0',
+                    backgroundColor: '#1E1B18',
+                    borderColor: 'rgba(237, 227, 213, 0.18)',
                     borderRadius: '12px',
-                    boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.1)',
+                    boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)',
                     fontSize: '12px',
-                    color: '#0F172A',
+                    color: '#EDE3D5',
                   }}
                 />
                 <Legend
@@ -156,28 +150,29 @@ export function AnalyticsChart({
               >
                 <CartesianGrid
                   strokeDasharray="3 3"
-                  stroke="#E2E8F0"
+                  stroke="rgba(237, 227, 213, 0.08)"
                   vertical={false}
                 />
                 <XAxis
                   dataKey={xAxisKey}
-                  tick={{ fill: '#64748B', fontSize: 11 }}
-                  axisLine={{ stroke: '#E2E8F0' }}
+                  tick={{ fill: '#C8B9A6', fontSize: 11 }}
+                  axisLine={{ stroke: 'rgba(237, 227, 213, 0.14)' }}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fill: '#64748B', fontSize: 12 }}
+                  tick={{ fill: '#C8B9A6', fontSize: 12 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ fill: 'rgba(37, 99, 235, 0.05)' }}
+                  cursor={{ fill: 'rgba(210, 170, 119, 0.08)' }}
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#E2E8F0',
+                    backgroundColor: '#1E1B18',
+                    borderColor: 'rgba(237, 227, 213, 0.18)',
                     borderRadius: '12px',
-                    boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.1)',
+                    boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)',
                     fontSize: '12px',
+                    color: '#EDE3D5',
                   }}
                 />
                 {dataKeys.map((series) => (
@@ -210,20 +205,21 @@ export function AnalyticsChart({
                       key={`cell-${idx}`}
                       fill={
                         (entry.color as string) ??
-                        ['#2563EB', '#7C3AED', '#06B6D4', '#16A34A'][idx % 4]
+                        ['#D2AA77', '#22C55E', '#EF4444', '#C8B9A6'][idx % 4]
                       }
-                      stroke="#FFFFFF"
+                      stroke="#1E1B18"
                       strokeWidth={2}
                     />
                   ))}
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#E2E8F0',
+                    backgroundColor: '#1E1B18',
+                    borderColor: 'rgba(237, 227, 213, 0.18)',
                     borderRadius: '12px',
-                    boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.1)',
+                    boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)',
                     fontSize: '12px',
+                    color: '#EDE3D5',
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />

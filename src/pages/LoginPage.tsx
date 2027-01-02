@@ -38,23 +38,32 @@ export function LoginPage() {
     setServerBanner(null);
 
     const errors: { email?: string; password?: string } = {};
-    if (!isValidEmail(email)) {
+    if (!email.trim()) {
+      errors.email = 'Please enter your registered email address.';
+    } else if (!email.includes('@')) {
+      errors.email =
+        'Enter your full registered email address (e.g. name@gmail.com), not just a username.';
+    } else if (!isValidEmail(email)) {
       errors.email = 'Please enter a valid email address.';
     }
-    if (!password || password.length < 8) {
-      errors.password = 'Password must be at least 8 characters.';
+    if (!password || password.length < 6) {
+      errors.password = 'Password must be at least 6 characters.';
     }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
     setLoading(true);
-    const res = await signInWithEmail(email, password);
-    setLoading(false);
+    let res;
+    try {
+      res = await signInWithEmail(email, password);
+    } finally {
+      setLoading(false);
+    }
 
     if (res.ok) {
       addToast({
         title: 'Welcome back',
-        description: 'Authenticated via Supabase Auth.',
+        description: 'Signed in to your workspace.',
         variant: 'success',
       });
       navigate(fromPath, { replace: true });
@@ -72,19 +81,21 @@ export function LoginPage() {
     });
   };
 
+  const hasEdgeSpaces = password.length > 0 && password !== password.trim();
+
   return (
     <PageTransition>
       <AuthLayout
         title="Sign in to ContentGuard AI"
-        subtitle="Authenticate with your Supabase workspace credentials."
+        subtitle="Access your private content inspection and repair workspace."
       >
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {serverBanner && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-[#DC2626]/25 bg-[#DC2626]/8 p-3.5 text-xs leading-relaxed text-[#991B1B]"
+              className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/12 p-3.5 text-xs leading-relaxed text-red-300"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
               <span>{serverBanner}</span>
             </div>
           )}
@@ -92,13 +103,13 @@ export function LoginPage() {
           <div>
             <label
               htmlFor="login-email"
-              className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
+              className="mb-1.5 block text-xs font-semibold text-[#EDE3D5]"
             >
-              Work Email
+              Email Address
             </label>
             <div className="relative">
               <Mail
-                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#C8B9A6]"
                 aria-hidden="true"
               />
               <input
@@ -106,40 +117,47 @@ export function LoginPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@company.com"
+                placeholder="name@gmail.com"
                 autoComplete="email"
-                className={`h-11 w-full rounded-xl border bg-white pr-4 pl-10 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:ring-3 focus:outline-none ${
+                className={`h-11 w-full rounded-xl border bg-[#151311] pr-4 pl-10 text-sm text-[#EDE3D5] placeholder:text-[#9C8E7D] focus:ring-2 focus:outline-none ${
                   fieldErrors.email
-                    ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/15'
-                    : 'border-[#E2E8F0] focus:border-[#2563EB] focus:ring-[#2563EB]/15'
+                    ? 'border-red-500/60 focus:border-red-400 focus:ring-red-500/20'
+                    : 'border-[#EDE3D5]/16 focus:border-[#D2AA77] focus:ring-[#D2AA77]/20'
                 }`}
               />
             </div>
             {fieldErrors.email && (
-              <p className="mt-1.5 text-xs font-medium text-[#DC2626]">
+              <p className="mt-1.5 text-xs font-medium text-red-400">
                 {fieldErrors.email}
               </p>
             )}
           </div>
 
-          <PasswordField
-            id="login-password"
-            label="Password"
-            value={password}
-            onChange={setPassword}
-            error={fieldErrors.password}
-          />
+          <div>
+            <PasswordField
+              id="login-password"
+              label="Password"
+              value={password}
+              onChange={setPassword}
+              error={fieldErrors.password}
+            />
+            {hasEdgeSpaces && (
+              <p className="mt-1 text-[11px] font-medium text-[#D2AA77]">
+                Note: Your password currently contains leading or trailing spaces.
+              </p>
+            )}
+          </div>
 
           <div className="flex items-center justify-between text-xs">
             <Link
               to="/forgot-password"
-              className="font-semibold text-[#2563EB] hover:underline"
+              className="font-semibold text-[#D2AA77] hover:underline"
             >
               Forgot password?
             </Link>
             <Link
               to="/reset-password"
-              className="text-[#64748B] hover:text-[#0F172A] hover:underline"
+              className="text-[#C8B9A6] hover:text-[#EDE3D5] hover:underline"
             >
               Update recovery password
             </Link>
@@ -150,11 +168,11 @@ export function LoginPage() {
           </AnimatedButton>
         </form>
 
-        <p className="mt-6 text-center text-xs text-[#64748B]">
+        <p className="mt-6 text-center text-xs text-[#C8B9A6]">
           New to ContentGuard AI?{' '}
           <Link
             to="/signup"
-            className="font-semibold text-[#2563EB] hover:underline"
+            className="font-semibold text-[#D2AA77] hover:underline"
           >
             Create an account
           </Link>

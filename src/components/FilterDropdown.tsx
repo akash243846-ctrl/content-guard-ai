@@ -23,7 +23,7 @@ export function FilterDropdown({
   return (
     <div className={`relative inline-flex items-center ${className}`}>
       {label && (
-        <span className="mr-2 text-xs font-medium text-[#64748B] whitespace-nowrap">
+        <span className="mr-2 text-xs font-medium text-[#C8B9A6] whitespace-nowrap">
           {label}
         </span>
       )}
@@ -32,16 +32,16 @@ export function FilterDropdown({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           aria-label={label ?? 'Filter options'}
-          className="h-10 w-full appearance-none rounded-xl border border-[#E2E8F0] bg-white pr-9 pl-3.5 text-sm font-medium text-[#0F172A] shadow-2xs transition-all hover:border-[#CBD5E1] focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/12 focus:outline-none"
+          className="h-10 w-full appearance-none rounded-xl border border-[#EDE3D5]/15 bg-[#151311] pr-9 pl-3.5 text-sm font-medium text-[#EDE3D5] transition-all hover:border-[#D2AA77]/45 focus:border-[#D2AA77] focus:ring-2 focus:ring-[#D2AA77]/20 focus:outline-none"
         >
           {options.map((opt) => (
-            <option key={opt.value} value={opt.value}>
+            <option key={opt.value} value={opt.value} className="bg-[#1E1B18] text-[#EDE3D5]">
               {opt.label}
             </option>
           ))}
         </select>
         <ChevronDown
-          className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+          className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#C8B9A6]"
           aria-hidden="true"
         />
       </div>

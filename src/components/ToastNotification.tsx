@@ -15,23 +15,23 @@ const TOAST_CONFIG: Record<
 > = {
   success: {
     icon: CheckCircle2,
-    accent: 'border-l-4 border-l-[#16A34A]',
-    iconColor: 'text-[#16A34A]',
+    accent: 'border-l-4 border-l-emerald-500',
+    iconColor: 'text-emerald-400',
   },
   warning: {
     icon: AlertTriangle,
-    accent: 'border-l-4 border-l-[#D97706]',
-    iconColor: 'text-[#D97706]',
+    accent: 'border-l-4 border-l-[#D2AA77]',
+    iconColor: 'text-[#D2AA77]',
   },
   error: {
     icon: XCircle,
-    accent: 'border-l-4 border-l-[#DC2626]',
-    iconColor: 'text-[#DC2626]',
+    accent: 'border-l-4 border-l-red-500',
+    iconColor: 'text-red-400',
   },
   info: {
     icon: Info,
-    accent: 'border-l-4 border-l-[#2563EB]',
-    iconColor: 'text-[#2563EB]',
+    accent: 'border-l-4 border-l-[#D2AA77]',
+    iconColor: 'text-[#D2AA77]',
   },
 };
 
@@ -56,18 +56,18 @@ export function ToastNotificationContainer() {
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, x: 40, scale: 0.96 }}
               transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-              className={`pointer-events-auto flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xl shadow-slate-900/10 ${cfg.accent}`}
+              className={`pointer-events-auto flex items-start gap-3 rounded-xl border border-[#EDE3D5]/16 bg-[#1E1B18] p-4 shadow-2xl shadow-black/50 ${cfg.accent}`}
             >
               <Icon
                 className={`mt-0.5 h-5 w-5 shrink-0 ${cfg.iconColor}`}
                 aria-hidden="true"
               />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[#0F172A]">
+                <p className="text-sm font-semibold text-[#EDE3D5]">
                   {toast.title}
                 </p>
                 {toast.description && (
-                  <p className="mt-0.5 text-xs leading-relaxed text-[#64748B]">
+                  <p className="mt-0.5 text-xs leading-relaxed text-[#C8B9A6]">
                     {toast.description}
                   </p>
                 )}
@@ -75,7 +75,7 @@ export function ToastNotificationContainer() {
               <button
                 type="button"
                 onClick={() => dismissToast(toast.id)}
-                className="rounded-lg p-1 text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                className="rounded-lg p-1 text-[#C8B9A6] transition-colors hover:bg-[#272320] hover:text-[#EDE3D5]"
                 aria-label="Dismiss notification"
               >
                 <X className="h-4 w-4" />

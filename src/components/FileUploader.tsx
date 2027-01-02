@@ -75,19 +75,19 @@ export function FileUploader({
           onDrop={handleDrop}
           animate={{
             scale: dragging ? 1.01 : 1,
-            borderColor: dragging ? '#2563EB' : '#CBD5E1',
+            borderColor: dragging ? '#D2AA77' : 'rgba(237, 227, 213, 0.20)',
           }}
           className={`relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-colors ${
             dragging
-              ? 'bg-[#2563EB]/6 border-[#2563EB]'
-              : 'bg-[#F8FAFC] hover:bg-[#F1F5F9]/75 border-[#CBD5E1]'
+              ? 'bg-[#D2AA77]/10 border-[#D2AA77]'
+              : 'bg-[#171513] hover:bg-[#1E1B18] border-[#EDE3D5]/20'
           }`}
         >
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#2563EB]/12 via-[#7C3AED]/10 to-[#06B6D4]/12 text-[#2563EB] shadow-xs">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#EDE3D5]/14 bg-[#26221D] text-[#D2AA77]">
             <UploadCloud className="h-7 w-7" aria-hidden="true" />
           </div>
-          <p className="text-base font-bold text-[#0F172A]">{title}</p>
-          <p className="mt-1 max-w-md text-xs text-[#64748B] sm:text-sm">
+          <p className="text-base font-bold text-[#EDE3D5]">{title}</p>
+          <p className="mt-1 max-w-md text-xs text-[#C8B9A6] sm:text-sm">
             {hint}
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -99,36 +99,36 @@ export function FileUploader({
             >
               Browse Files
             </AnimatedButton>
-            <span className="text-xs text-[#64748B]">or drag and drop here</span>
+            <span className="text-xs text-[#A79986]">or drag and drop here</span>
           </div>
         </motion.div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xs">
+        <div className="overflow-hidden rounded-2xl border border-[#EDE3D5]/14 bg-[#171513]">
           {previewNode && (
-            <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] p-4">
+            <div className="border-b border-[#EDE3D5]/10 bg-[#151311] p-4">
               {previewNode}
             </div>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-4 p-4">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-[#0F172A]">
+              <p className="truncate text-sm font-semibold text-[#EDE3D5]">
                 {selectedFile.name}
               </p>
-              <p className="mt-0.5 text-xs text-[#64748B]">
+              <p className="mt-0.5 text-xs text-[#C8B9A6]">
                 {formatBytes(selectedFile.size)}
                 {selectedFile.type ? ` • ${selectedFile.type}` : ''}
                 {metadataLine ? ` • ${metadataLine}` : ''}
               </p>
               {uploadProgress > 0 && (
                 <div className="mt-2.5">
-                  <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-[#64748B]">
-                    <span>Local file validation & staging</span>
+                  <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-[#C8B9A6]">
+                    <span>File upload progress</span>
                     <span>{uploadProgress}%</span>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#26221D]">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#2563EB] via-[#7C3AED] to-[#06B6D4] transition-all duration-300"
+                      className="h-full rounded-full bg-[#D2AA77] transition-all duration-300"
                       style={{ width: `${uploadProgress}%` }}
                     />
                   </div>
@@ -147,9 +147,9 @@ export function FileUploader({
               <AnimatedButton
                 variant="ghost"
                 size="sm"
-                leftIcon={<Trash2 className="h-4 w-4 text-[#DC2626]" />}
+                leftIcon={<Trash2 className="h-4 w-4 text-red-400" />}
                 onClick={onRemoveFile}
-                className="text-[#DC2626] hover:bg-[#DC2626]/10 hover:text-[#DC2626]"
+                className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
               >
                 Remove
               </AnimatedButton>
@@ -161,7 +161,7 @@ export function FileUploader({
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-[#DC2626]/30 bg-[#DC2626]/8 px-4 py-3 text-xs font-medium text-[#DC2626] sm:text-sm"
+          className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-medium text-red-300 sm:text-sm"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>

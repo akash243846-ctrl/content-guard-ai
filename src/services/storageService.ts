@@ -40,7 +40,7 @@ export async function uploadPrivateMediaFile(params: {
       bucket,
       path,
       signedUrl: null,
-      error: 'Supabase client is not configured.',
+      error: 'Authentication service is temporarily unavailable.',
     };
   }
 
@@ -65,7 +65,7 @@ export async function uploadPrivateMediaFile(params: {
       path,
       signedUrl: null,
       error: isBucketMissing
-        ? `Private storage bucket "${bucket}" is not created yet. Run supabase/migrations/002_storage_buckets.sql in your Supabase SQL Editor.`
+        ? 'Media storage is temporarily unavailable. Please try again later.'
         : uploadError.message,
     };
   }
@@ -83,12 +83,17 @@ export async function uploadPrivateMediaFile(params: {
 export async function createPrivateSignedUrl(
   bucket: string,
   path: string,
-  expiresInSeconds = 300
+  expiresInSeconds = 300,
+  options?: { download?: string | boolean }
 ): Promise<string | null> {
   if (!supabase || !bucket || !path) return null;
+  const cleanBucket = bucket.trim();
+  const cleanPath = path.trim().replace(/^\/+/, '');
+  if (!cleanBucket || !cleanPath) return null;
+
   const { data, error } = await supabase.storage
-    .from(bucket)
-    .createSignedUrl(path, expiresInSeconds);
+    .from(cleanBucket)
+    .createSignedUrl(cleanPath, expiresInSeconds, options);
 
   if (error || !data?.signedUrl) {
     return null;

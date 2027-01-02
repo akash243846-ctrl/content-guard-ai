@@ -7,7 +7,7 @@ import { PasswordField } from '../components/PasswordField';
 import { useAppContext } from '../hooks/useAppContext';
 import { useAuth } from '../hooks/useAuth';
 import { AuthLayout } from '../layouts/AuthLayout';
-import { signUpWithEmail } from '../services/authService';
+import { signUpWithEmail, suggestCorrectedEmail } from '../services/authService';
 import { evaluatePasswordStrength, isValidEmail } from '../utils/formatters';
 
 export function SignupPage() {
@@ -25,6 +25,7 @@ export function SignupPage() {
     text: string;
   } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const suggestedEmail = suggestCorrectedEmail(email);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -93,7 +94,7 @@ export function SignupPage() {
     <PageTransition>
       <AuthLayout
         title="Create your account"
-        subtitle="Register your ContentGuard AI workspace account with Supabase Auth."
+        subtitle="Create a private ContentGuard AI workspace account."
       >
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {banner && (
@@ -101,14 +102,14 @@ export function SignupPage() {
               role="alert"
               className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-xs leading-relaxed ${
                 banner.type === 'success'
-                  ? 'border-[#16A34A]/30 bg-[#16A34A]/8 text-[#166534]'
-                  : 'border-[#DC2626]/25 bg-[#DC2626]/8 text-[#991B1B]'
+                  ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-300'
+                  : 'border-red-500/30 bg-red-500/12 text-red-300'
               }`}
             >
               {banner.type === 'success' ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#16A34A]" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
               ) : (
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
               )}
               <span>{banner.text}</span>
             </div>
@@ -117,12 +118,12 @@ export function SignupPage() {
           <div>
             <label
               htmlFor="signup-name"
-              className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
+              className="mb-1.5 block text-xs font-semibold text-[#EDE3D5]"
             >
               Full Name
             </label>
             <div className="relative">
-              <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+              <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#C8B9A6]" />
               <input
                 id="signup-name"
                 type="text"
@@ -130,15 +131,15 @@ export function SignupPage() {
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Alex Morgan"
                 autoComplete="name"
-                className={`h-11 w-full rounded-xl border bg-white pr-4 pl-10 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:ring-3 focus:outline-none ${
+                className={`h-11 w-full rounded-xl border bg-[#151311] pr-4 pl-10 text-sm text-[#EDE3D5] placeholder:text-[#9C8E7D] focus:ring-2 focus:outline-none ${
                   errors.fullName
-                    ? 'border-[#DC2626] focus:ring-[#DC2626]/15'
-                    : 'border-[#E2E8F0] focus:border-[#2563EB] focus:ring-[#2563EB]/15'
+                    ? 'border-red-500/60 focus:ring-red-500/20'
+                    : 'border-[#EDE3D5]/16 focus:border-[#D2AA77] focus:ring-[#D2AA77]/20'
                 }`}
               />
             </div>
             {errors.fullName && (
-              <p className="mt-1 text-xs font-medium text-[#DC2626]">
+              <p className="mt-1 text-xs font-medium text-red-400">
                 {errors.fullName}
               </p>
             )}
@@ -147,30 +148,42 @@ export function SignupPage() {
           <div>
             <label
               htmlFor="signup-email"
-              className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
+              className="mb-1.5 block text-xs font-semibold text-[#EDE3D5]"
             >
-              Work Email
+              Email Address
             </label>
             <div className="relative">
-              <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+              <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#C8B9A6]" />
               <input
                 id="signup-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@company.com"
+                placeholder="name@gmail.com"
                 autoComplete="email"
-                className={`h-11 w-full rounded-xl border bg-white pr-4 pl-10 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:ring-3 focus:outline-none ${
+                className={`h-11 w-full rounded-xl border bg-[#151311] pr-4 pl-10 text-sm text-[#EDE3D5] placeholder:text-[#9C8E7D] focus:ring-2 focus:outline-none ${
                   errors.email
-                    ? 'border-[#DC2626] focus:ring-[#DC2626]/15'
-                    : 'border-[#E2E8F0] focus:border-[#2563EB] focus:ring-[#2563EB]/15'
+                    ? 'border-red-500/60 focus:ring-red-500/20'
+                    : 'border-[#EDE3D5]/16 focus:border-[#D2AA77] focus:ring-[#D2AA77]/20'
                 }`}
               />
             </div>
             {errors.email && (
-              <p className="mt-1 text-xs font-medium text-[#DC2626]">
+              <p className="mt-1 text-xs font-medium text-red-400">
                 {errors.email}
               </p>
+            )}
+            {suggestedEmail && (
+              <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-[#D2AA77]/30 bg-[#D2AA77]/12 px-2.5 py-1.5 text-[11px] text-[#E6C79C]">
+                <span>Did you mean {suggestedEmail}?</span>
+                <button
+                  type="button"
+                  onClick={() => setEmail(suggestedEmail)}
+                  className="shrink-0 font-bold text-[#D2AA77] hover:underline"
+                >
+                  Fix typo
+                </button>
+              </div>
             )}
           </div>
 
@@ -199,11 +212,11 @@ export function SignupPage() {
           </AnimatedButton>
         </form>
 
-        <p className="mt-6 text-center text-xs text-[#64748B]">
+        <p className="mt-6 text-center text-xs text-[#C8B9A6]">
           Already have an account?{' '}
           <Link
             to="/login"
-            className="font-semibold text-[#2563EB] hover:underline"
+            className="font-semibold text-[#D2AA77] hover:underline"
           >
             Sign in
           </Link>

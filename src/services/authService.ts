@@ -20,24 +20,50 @@ export function getAuthConfigStatus(): AuthConfigStatus {
   };
 }
 
+const EMAIL_DOMAIN_TYPOS: Record<string, string> = {
+  'gamil.com': 'gmail.com',
+  'gmial.com': 'gmail.com',
+  'gnail.com': 'gmail.com',
+  'gmal.com': 'gmail.com',
+  'gmail.con': 'gmail.com',
+  'gamil.con': 'gmail.com',
+  'yaho.com': 'yahoo.com',
+  'yahoo.con': 'yahoo.com',
+  'outlok.com': 'outlook.com',
+  'hotmal.com': 'hotmail.com',
+};
+
+export function suggestCorrectedEmail(email: string): string | null {
+  const cleaned = email.trim().toLowerCase();
+  const atIdx = cleaned.lastIndexOf('@');
+  if (atIdx <= 0) return null;
+  const local = cleaned.slice(0, atIdx);
+  const domain = cleaned.slice(atIdx + 1);
+  const replacement = EMAIL_DOMAIN_TYPOS[domain];
+  return replacement ? `${local}@${replacement}` : null;
+}
+
 export async function signInWithEmail(
   email: string,
   password: string
 ): Promise<AuthServiceResult> {
-  if (!isValidEmail(email)) {
+  const normalizedEmail = email.trim().toLowerCase();
+
+  if (!isValidEmail(normalizedEmail)) {
     return {
       ok: false,
       configured: getAuthConfigStatus().configured,
       code: 'VALIDATION_ERROR',
-      message: 'Please enter a valid work or personal email address.',
+      message:
+        'Enter your full registered email address (for example: name@gmail.com), not just a username.',
     };
   }
-  if (!password || password.length < 8) {
+  if (!password || password.length < 6) {
     return {
       ok: false,
       configured: getAuthConfigStatus().configured,
       code: 'VALIDATION_ERROR',
-      message: 'Password must be at least 8 characters.',
+      message: 'Password must be at least 6 characters.',
     };
   }
 
@@ -47,40 +73,74 @@ export async function signInWithEmail(
       configured: false,
       code: 'AUTH_NOT_CONFIGURED',
       message:
-        'Supabase configuration is missing. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to .env.local.',
+        'Authentication service is currently unavailable. Please try again later.',
     };
   }
 
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: email.trim(),
-    password,
-  });
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password,
+    });
 
-  if (error) {
+    if (error) {
+      const lower = error.message.toLowerCase();
+      if (lower.includes('email not confirmed')) {
+        return {
+          ok: false,
+          configured: true,
+          code: 'EMAIL_CONFIRMATION_REQUIRED',
+          requiresEmailConfirmation: true,
+          message:
+            'Your email is not verified yet. Please open the confirmation link sent to your inbox.',
+        };
+      }
+      if (lower.includes('invalid login credentials')) {
+        const suggestion = suggestCorrectedEmail(normalizedEmail);
+        return {
+          ok: false,
+          configured: true,
+          code: 'AUTH_ERROR',
+          message: suggestion
+            ? `Invalid login credentials. Double-check both your domain spelling (for example "${suggestion}" vs "@gamil.com") and password, or use Forgot password below.`
+            : 'Invalid login credentials. Double-check the exact email spelling (for example @gmail.com vs @gamil.com) and password, or use Forgot password / Create an account.',
+        };
+      }
+      return {
+        ok: false,
+        configured: true,
+        code: 'AUTH_ERROR',
+        message: error.message,
+      };
+    }
+
+    if (!data.session) {
+      return {
+        ok: false,
+        configured: true,
+        code: 'EMAIL_CONFIRMATION_REQUIRED',
+        requiresEmailConfirmation: true,
+        message: 'Please verify your email address before signing in.',
+      };
+    }
+
+    return {
+      ok: true,
+      configured: true,
+      code: 'SUCCESS',
+      message: 'Signed in successfully.',
+    };
+  } catch (err) {
     return {
       ok: false,
       configured: true,
       code: 'AUTH_ERROR',
-      message: error.message,
+      message:
+        err instanceof Error
+          ? err.message
+          : 'Unable to reach authentication service. Check your internet connection and try again.',
     };
   }
-
-  if (!data.session) {
-    return {
-      ok: false,
-      configured: true,
-      code: 'EMAIL_CONFIRMATION_REQUIRED',
-      requiresEmailConfirmation: true,
-      message: 'Please verify your email address before signing in.',
-    };
-  }
-
-  return {
-    ok: true,
-    configured: true,
-    code: 'SUCCESS',
-    message: 'Signed in successfully.',
-  };
 }
 
 export async function signUpWithEmail(params: {
@@ -91,6 +151,8 @@ export async function signUpWithEmail(params: {
 }): Promise<AuthServiceResult> {
   const { fullName, email, password, confirmPassword } = params;
 
+  const normalizedEmail = email.trim().toLowerCase();
+
   if (fullName.trim().length < 2) {
     return {
       ok: false,
@@ -99,12 +161,21 @@ export async function signUpWithEmail(params: {
       message: 'Please enter your full name (at least 2 characters).',
     };
   }
-  if (!isValidEmail(email)) {
+  if (!isValidEmail(normalizedEmail)) {
     return {
       ok: false,
       configured: getAuthConfigStatus().configured,
       code: 'VALIDATION_ERROR',
       message: 'Please enter a valid email address.',
+    };
+  }
+  const typoSuggestion = suggestCorrectedEmail(normalizedEmail);
+  if (typoSuggestion) {
+    return {
+      ok: false,
+      configured: getAuthConfigStatus().configured,
+      code: 'VALIDATION_ERROR',
+      message: `Please check your email spelling — did you mean "${typoSuggestion}"?`,
     };
   }
   const strength = evaluatePasswordStrength(password);
@@ -132,12 +203,12 @@ export async function signUpWithEmail(params: {
       configured: false,
       code: 'AUTH_NOT_CONFIGURED',
       message:
-        'Supabase configuration is missing. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to .env.local.',
+        'Authentication service is currently unavailable. Please try again later.',
     };
   }
 
   const { data, error } = await supabase.auth.signUp({
-    email: email.trim(),
+    email: normalizedEmail,
     password,
     options: {
       data: {
@@ -163,7 +234,7 @@ export async function signUpWithEmail(params: {
       requiresEmailConfirmation: true,
       code: 'EMAIL_CONFIRMATION_REQUIRED',
       message:
-        'Account created! Check your inbox for the Supabase confirmation link before signing in.',
+        'Account created! Check your inbox for your email confirmation link before signing in.',
     };
   }
 
@@ -178,7 +249,8 @@ export async function signUpWithEmail(params: {
 export async function requestPasswordReset(
   email: string
 ): Promise<AuthServiceResult> {
-  if (!isValidEmail(email)) {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!isValidEmail(normalizedEmail)) {
     return {
       ok: false,
       configured: getAuthConfigStatus().configured,
@@ -192,11 +264,11 @@ export async function requestPasswordReset(
       ok: false,
       configured: false,
       code: 'AUTH_NOT_CONFIGURED',
-      message: 'Supabase configuration is missing.',
+      message: 'Authentication service is currently unavailable.',
     };
   }
 
-  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+  const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
     redirectTo: `${window.location.origin}/reset-password`,
   });
 
@@ -246,7 +318,7 @@ export async function resetPasswordWithToken(params: {
       ok: false,
       configured: false,
       code: 'AUTH_NOT_CONFIGURED',
-      message: 'Supabase configuration is missing.',
+      message: 'Authentication service is currently unavailable.',
     };
   }
 
@@ -320,7 +392,7 @@ export async function updatePasswordForSignedInUser(params: {
       ok: false,
       configured: false,
       code: 'AUTH_NOT_CONFIGURED',
-      message: 'Supabase is not configured.',
+      message: 'Authentication service is unavailable.',
     };
   }
 
@@ -369,7 +441,7 @@ export async function updatePasswordForSignedInUser(params: {
     ok: true,
     configured: true,
     code: 'SUCCESS',
-    message: 'Password updated securely via Supabase Auth.',
+    message: 'Password updated securely.',
   };
 }
 

@@ -1,17 +1,10 @@
-import {
-  AlertTriangle,
-  BarChart3,
-  CheckCircle2,
-  Download,
-  XCircle,
-} from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AnalyticsChart } from '../components/AnalyticsChart';
 import { AnimatedButton } from '../components/AnimatedButton';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { PageTransition } from '../components/PageTransition';
-import { StatCard } from '../components/StatCard';
-import { StatusBadge } from '../components/StatusBadge';
+import { StudioHeroScene } from '../components/StudioHeroScene';
 import { useAppContext } from '../hooks/useAppContext';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import {
@@ -23,35 +16,31 @@ import {
 import { downloadJsonFile } from '../utils/formatters';
 
 export function AnalyticsPage() {
-  const { records, liveRecords, showDemoData, addToast } = useAppContext();
+  const { records, addToast } = useAppContext();
   const [range, setRange] = useState<'7d' | '30d' | '6m'>('7d');
 
-  const stats = useMemo(
-    () => computeDashboardStats(records, showDemoData),
-    [records, showDemoData]
-  );
+  const stats = useMemo(() => computeDashboardStats(records), [records]);
 
   const activitySeries = useMemo(
-    () => getActivitySeries(showDemoData, range, liveRecords),
-    [showDemoData, range, liveRecords]
+    () => getActivitySeries(range, records),
+    [range, records]
   );
   const monthlyTrends = useMemo(
-    () => getActivitySeries(showDemoData, '6m', liveRecords),
-    [showDemoData, liveRecords]
+    () => getActivitySeries('6m', records),
+    [records]
   );
   const typeDistribution = useMemo(
-    () => getContentTypeDistribution(showDemoData, liveRecords),
-    [showDemoData, liveRecords]
+    () => getContentTypeDistribution(records),
+    [records]
   );
   const violationCategories = useMemo(
-    () => getViolationCategories(showDemoData, liveRecords),
-    [showDemoData, liveRecords]
+    () => getViolationCategories(records),
+    [records]
   );
 
   const handleExportAnalytics = () => {
     downloadJsonFile(`contentguard-analytics-${range}.json`, {
       exportedAt: new Date().toISOString(),
-      isDemoData: showDemoData,
       dateRange: range,
       summary: stats,
       activitySeries,
@@ -61,99 +50,104 @@ export function AnalyticsPage() {
     });
     addToast({
       title: 'Analytics Snapshot Exported',
-      description: showDemoData
-        ? 'Downloaded illustrative DEMO DATA analytics JSON.'
-        : liveRecords.length > 0
-          ? 'Downloaded live Supabase analytics JSON.'
-          : 'Downloaded empty live state analytics snapshot.',
+      description:
+        records.length > 0
+          ? 'Downloaded your workspace analytics JSON.'
+          : 'Downloaded empty workspace analytics snapshot.',
       variant: 'success',
     });
   };
 
+  const summaryMetrics = [
+    {
+      label: 'Total Moderation Scans',
+      value: stats.totalScanned.toLocaleString(),
+      detail: 'Your uploaded submissions',
+      iconSrc: '/photos/icon-analytics.png',
+    },
+    {
+      label: 'Approval Rate',
+      value: `${stats.approvalRate}%`,
+      detail: `${stats.approvedCount.toLocaleString()} approved assets`,
+      iconSrc: '/photos/icon-approved.png',
+    },
+    {
+      label: 'Block Rate',
+      value: `${stats.blockRate}%`,
+      detail: `${stats.blockedCount.toLocaleString()} blocked violations`,
+      iconSrc: '/photos/icon-blocked.png',
+    },
+    {
+      label: 'Pending / Repair Review',
+      value: `${stats.reviewRate}%`,
+      detail: `${stats.needsReviewCount.toLocaleString()} items in review`,
+      iconSrc: '/photos/icon-repair.png',
+    },
+  ];
+
   return (
     <DashboardLayout>
-      <PageTransition className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl font-extrabold text-[#0F172A] sm:text-2xl">
-                Reports &amp; Analytics
-              </h2>
-              {showDemoData && <StatusBadge status="DEMO DATA" size="md" />}
+      <PageTransition>
+        <StudioHeroScene
+          photoSrc="/photos/analytics-studio.jpg"
+          sceneWord="METRICS"
+          eyebrow="Optical Calibration Lab"
+          title="Reports & Analytics"
+          subtitle="Moderation volume, approval shares, violation classifications, and time-series safety distribution across every media format."
+          iconSrc="/photos/icon-analytics.png"
+          nearPropSrc="/photos/near-3.png"
+          compact
+          actions={
+            <div className="flex flex-wrap items-center gap-2.5">
+              <FilterDropdown
+                value={range}
+                onChange={(v) => setRange(v as '7d' | '30d' | '6m')}
+                options={[
+                  { label: 'Last 7 Days', value: '7d' },
+                  { label: 'Last 30 Days', value: '30d' },
+                  { label: 'Last 6 Months', value: '6m' },
+                ]}
+              />
+              <AnimatedButton
+                variant="outline"
+                size="md"
+                leftIcon={<Download className="h-4 w-4" />}
+                onClick={handleExportAnalytics}
+              >
+                Export Report
+              </AnimatedButton>
             </div>
-            <p className="mt-1 text-sm text-[#64748B]">
-              Interactive moderation trends, violation distribution, and rate
-              metrics.
-            </p>
-          </div>
+          }
+          telemetryStrip={
+            <div className="grid divide-y divide-[#EDE3D5]/10 overflow-hidden rounded-2xl border border-[#EDE3D5]/12 bg-[#161412]/72 backdrop-blur-xl sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+              {summaryMetrics.map((m) => (
+                <div key={m.label} className="flex items-center gap-4 px-5 py-4">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#EDE3D5]/10 bg-[#110F0D]/80 p-1">
+                    <img
+                      src={m.iconSrc}
+                      alt=""
+                      aria-hidden="true"
+                      className="h-full w-full object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.7)]"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[11px] font-bold uppercase tracking-wider text-[#A79986]">
+                      {m.label}
+                    </p>
+                    <p className="mt-0.5 font-mono text-2xl font-extrabold tracking-tight text-[#EDE3D5] tabular-nums">
+                      {m.value}
+                    </p>
+                    <p className="truncate text-[11px] text-[#C8B9A6]">
+                      {m.detail}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          }
+        />
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <FilterDropdown
-              value={range}
-              onChange={(v) => setRange(v as '7d' | '30d' | '6m')}
-              options={[
-                { label: 'Last 7 Days', value: '7d' },
-                { label: 'Last 30 Days', value: '30d' },
-                { label: 'Last 6 Months', value: '6m' },
-              ]}
-            />
-            <AnimatedButton
-              variant="outline"
-              size="md"
-              leftIcon={<Download className="h-4 w-4" />}
-              onClick={handleExportAnalytics}
-            >
-              Export Report
-            </AnimatedButton>
-          </div>
-        </div>
-
-        {/* 4 Summary Cards */}
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            title="Total Moderation Requests"
-            value={stats.totalScanned}
-            subtitle={
-              showDemoData
-                ? 'Illustrative demo request count'
-                : 'No live requests recorded'
-            }
-            icon={<BarChart3 className="h-5 w-5" />}
-            accentGradient="from-[#2563EB] to-[#7C3AED]"
-            iconBgClass="bg-[#2563EB]/10 text-[#2563EB]"
-            isDemoData={showDemoData}
-          />
-          <StatCard
-            title="Approval Rate"
-            value={stats.approvalRate}
-            suffix="%"
-            subtitle={`${stats.approvedCount.toLocaleString()} approved assets`}
-            icon={<CheckCircle2 className="h-5 w-5" />}
-            accentGradient="from-[#16A34A] to-[#06B6D4]"
-            iconBgClass="bg-[#16A34A]/10 text-[#16A34A]"
-            isDemoData={showDemoData}
-          />
-          <StatCard
-            title="Block Rate"
-            value={stats.blockRate}
-            suffix="%"
-            subtitle={`${stats.blockedCount.toLocaleString()} blocked violations`}
-            icon={<XCircle className="h-5 w-5" />}
-            accentGradient="from-[#DC2626] to-[#D97706]"
-            iconBgClass="bg-[#DC2626]/10 text-[#DC2626]"
-            isDemoData={showDemoData}
-          />
-          <StatCard
-            title="Review Rate"
-            value={stats.reviewRate}
-            suffix="%"
-            subtitle={`${stats.needsReviewCount.toLocaleString()} flagged for review`}
-            icon={<AlertTriangle className="h-5 w-5" />}
-            accentGradient="from-[#D97706] to-[#7C3AED]"
-            iconBgClass="bg-[#D97706]/10 text-[#D97706]"
-            isDemoData={showDemoData}
-          />
-        </section>
+        <div className="mx-auto max-w-7xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
 
         {/* Charts Grid */}
         <div className="grid gap-6 lg:grid-cols-12">
@@ -162,13 +156,12 @@ export function AnalyticsPage() {
               title="Moderation Activity Over Time"
               subtitle={`Filtered window: ${range.toUpperCase()}`}
               variant="area"
-              isDemoData={showDemoData}
               data={activitySeries as unknown as Array<Record<string, unknown>>}
               xAxisKey="label"
               dataKeys={[
-                { key: 'approved', name: 'Approved', color: '#16A34A' },
-                { key: 'needsReview', name: 'Needs Review', color: '#D97706' },
-                { key: 'blocked', name: 'Blocked', color: '#DC2626' },
+                { key: 'approved', name: 'Approved', color: '#22C55E' },
+                { key: 'needsReview', name: 'Flagged / Review', color: '#D2AA77' },
+                { key: 'blocked', name: 'Blocked', color: '#EF4444' },
               ]}
             />
           </div>
@@ -178,7 +171,6 @@ export function AnalyticsPage() {
               title="Content Type Distribution"
               subtitle="Share across Image, Text, Video, and Audio"
               variant="donut"
-              isDemoData={showDemoData}
               data={
                 typeDistribution as unknown as Array<Record<string, unknown>>
               }
@@ -189,16 +181,15 @@ export function AnalyticsPage() {
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="lg:col-span-6">
             <AnalyticsChart
-              title="Violations by Category"
-              subtitle="Flagged policy counts across categories"
+              title="Detected Safety Categories"
+              subtitle="Flagged counts across content categories"
               variant="bar"
-              isDemoData={showDemoData}
               data={
                 violationCategories as unknown as Array<Record<string, unknown>>
               }
               xAxisKey="category"
               dataKeys={[
-                { key: 'count', name: 'Violations', color: '#2563EB' },
+                { key: 'count', name: 'Violations', color: '#D2AA77' },
               ]}
             />
           </div>
@@ -206,18 +197,18 @@ export function AnalyticsPage() {
           <div className="lg:col-span-6">
             <AnalyticsChart
               title="Monthly Moderation Trends"
-              subtitle="6-month illustrative trajectory (Jul – Dec)"
+              subtitle="6-month activity overview"
               variant="bar"
-              isDemoData={showDemoData}
               data={monthlyTrends as unknown as Array<Record<string, unknown>>}
               xAxisKey="label"
               dataKeys={[
-                { key: 'approved', name: 'Approved', color: '#16A34A' },
-                { key: 'blocked', name: 'Blocked', color: '#DC2626' },
-                { key: 'needsReview', name: 'Needs Review', color: '#D97706' },
+                { key: 'approved', name: 'Approved', color: '#22C55E' },
+                { key: 'blocked', name: 'Blocked', color: '#EF4444' },
+                { key: 'needsReview', name: 'Flagged / Review', color: '#D2AA77' },
               ]}
             />
           </div>
+        </div>
         </div>
       </PageTransition>
     </DashboardLayout>

@@ -11,9 +11,11 @@ import {
   Sparkles,
   Video,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AnimatedButton } from '../components/AnimatedButton';
+import { ContentRepairPlanCard } from '../components/ContentRepairPlanCard';
+import { CrossModalReportCard } from '../components/CrossModalReportCard';
 import { EmptyState } from '../components/EmptyState';
 import { GlassCard } from '../components/GlassCard';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
@@ -21,6 +23,8 @@ import { Modal } from '../components/Modal';
 import { PageTransition } from '../components/PageTransition';
 import { ReportCard } from '../components/ReportCard';
 import { StatusBadge } from '../components/StatusBadge';
+import { StudioHeroScene } from '../components/StudioHeroScene';
+import { VideoModalitySummary } from '../components/VideoModalitySummary';
 import { useAppContext } from '../hooks/useAppContext';
 import { useAuth } from '../hooks/useAuth';
 import { DashboardLayout } from '../layouts/DashboardLayout';
@@ -36,11 +40,10 @@ import {
 export function ModerationReportPage() {
   const { id } = useParams<{ id: string }>();
   const {
-    records,
     liveRecords,
     loadingRecords,
+    repairPlanError,
     refreshRecords,
-    showDemoData,
     addToast,
   } = useAppContext();
   const { user } = useAuth();
@@ -51,19 +54,7 @@ export function ModerationReportPage() {
   const [loadingLive, setLoadingLive] = useState(false);
   const loadedTargetIdRef = useRef<string | null>(null);
 
-  const demoMatch = useMemo(() => {
-    if (!showDemoData) return null;
-    if (!id) return records[0] ?? null;
-    return records.find((r) => r.id === id) ?? null;
-  }, [id, records, showDemoData]);
-
   useEffect(() => {
-    if (showDemoData) {
-      loadedTargetIdRef.current = null;
-      setLiveRecord(null);
-      return;
-    }
-
     const targetId = id ?? liveRecords[0]?.id;
     if (!targetId) {
       loadedTargetIdRef.current = null;
@@ -93,16 +84,16 @@ export function ModerationReportPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, showDemoData, user?.id, liveRecords]);
+  }, [id, user?.id, liveRecords]);
 
-  const record = showDemoData ? demoMatch : liveRecord;
+  const record = liveRecord;
 
   const handleDownload = () => {
     if (!record) return;
     downloadJsonFile(`contentguard-report-${record.id}.json`, record);
     addToast({
       title: 'Report Downloaded',
-      description: `Exported ${record.id}.json (${record.isDemoData ? 'DEMO DATA' : 'Supabase Record'}).`,
+      description: `Exported report ${record.id.slice(0, 8)}.json.`,
       variant: 'success',
     });
   };
@@ -141,7 +132,7 @@ export function ModerationReportPage() {
             description={
               id
                 ? `No report matching ID "${id}" was found for your account.`
-                : 'Upload content in the Content Scanner to generate your first Supabase moderation record.'
+                : 'Upload content in the Content Scanner to view Approved, Blocked, or Repaired reports here.'
             }
             actionLabel="Go to Content Scanner"
             onAction={() => navigate('/app/scanner')}
@@ -153,14 +144,14 @@ export function ModerationReportPage() {
 
   const decisionSummaryColor =
     record.decision === 'APPROVED'
-      ? 'border-[#16A34A]/30 bg-[#16A34A]/8'
+      ? 'border-emerald-500/30 bg-[#1B221D]'
       : record.decision === 'BLOCKED'
-        ? 'border-[#DC2626]/30 bg-[#DC2626]/8'
+        ? 'border-red-500/30 bg-[#231919]'
         : record.decision === 'NEEDS REVIEW'
-          ? 'border-[#D97706]/30 bg-[#D97706]/8'
+          ? 'border-[#D2AA77]/35 bg-[#221E19]'
           : record.decision === 'PENDING'
-            ? 'border-[#2563EB]/30 bg-[#2563EB]/8'
-            : 'border-[#CBD5E1] bg-[#F1F5F9]';
+            ? 'border-[#D2AA77]/30 bg-[#1F1C18]'
+            : 'border-[#EDE3D5]/14 bg-[#1E1B18]';
 
   const confidencePercent =
     record.confidenceScore !== null
@@ -174,7 +165,7 @@ export function ModerationReportPage() {
           <img
             src={record.signedPreviewUrl}
             alt={record.contentName}
-            className={`mx-auto rounded-xl border border-[#E2E8F0] object-contain ${
+            className={`mx-auto rounded-xl border border-[#EDE3D5]/14 object-contain ${
               compactHeight ? 'max-h-56' : 'max-h-[65vh]'
             }`}
           />
@@ -185,7 +176,7 @@ export function ModerationReportPage() {
           <video
             src={record.signedPreviewUrl}
             controls
-            className={`w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] ${
+            className={`w-full rounded-xl border border-[#EDE3D5]/14 bg-black ${
               compactHeight ? 'max-h-56' : 'max-h-[65vh]'
             }`}
           />
@@ -199,11 +190,11 @@ export function ModerationReportPage() {
     }
 
     return (
-      <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-5 text-center">
-        <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
-          {record.contentType} {record.isDemoData ? 'Fixture Preview' : 'Content'}
+      <div className="rounded-xl border border-dashed border-[#EDE3D5]/18 bg-[#171513] p-5 text-center">
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#D2AA77]">
+          {record.contentType} Content
         </p>
-        <p className="mt-2 whitespace-pre-wrap text-sm text-[#475569]">
+        <p className="mt-2 whitespace-pre-wrap text-sm text-[#C8B9A6]">
           {record.previewLabel ??
             record.textContent ??
             'Private media preview unavailable.'}
@@ -212,63 +203,100 @@ export function ModerationReportPage() {
     );
   };
 
+  const verdictIconSrc = record.repairPlan?.repairedStoragePath
+    ? '/photos/icon-repair.png'
+    : record.decision === 'APPROVED'
+      ? '/photos/icon-approved.png'
+      : record.decision === 'BLOCKED'
+        ? '/photos/icon-blocked.png'
+        : '/photos/icon-vault.png';
+
   return (
     <DashboardLayout>
-      <PageTransition className="space-y-6">
-        {/* Top Action Bar */}
-        <div className="no-print flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <AnimatedButton
-              variant="outline"
-              size="sm"
-              leftIcon={<ArrowLeft className="h-4 w-4" />}
-              onClick={() => navigate('/app/history')}
-            >
-              Back to History
-            </AnimatedButton>
-            {record.isDemoData && <StatusBadge status="DEMO DATA" size="md" />}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {record.decision === 'PENDING' && !record.isDemoData && (
+      <PageTransition>
+        <StudioHeroScene
+          photoSrc="/photos/history-studio.jpg"
+          sceneWord="REPORT"
+          eyebrow="Verification Case Record"
+          title={record.contentName}
+          subtitle={
+            record.decision === 'APPROVED'
+              ? record.contentType === 'video'
+                ? 'APPROVED: Both extracted video frames and audio track passed safety checks.'
+                : 'APPROVED: Content passed automated safety verification.'
+              : record.decision === 'BLOCKED'
+                ? record.contentType === 'video'
+                  ? 'BLOCKED: A safety violation was detected in the video frames or audio track.'
+                  : 'BLOCKED: Unsafe content was detected during analysis.'
+                : record.decision === 'NEEDS REVIEW'
+                  ? 'NEEDS REVIEW: Content requires manual review.'
+                  : record.decision === 'FAILED'
+                    ? 'FAILED: Processing could not be completed. Please retry.'
+                    : 'PENDING: Submission queued for automated inspection.'
+          }
+          iconSrc={verdictIconSrc}
+          badge={
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={record.decision} size="sm" />
+            </div>
+          }
+          compact
+          actions={
+            <div className="no-print flex flex-wrap items-center gap-2.5">
               <AnimatedButton
                 variant="outline"
                 size="sm"
-                leftIcon={
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${loadingRecords ? 'animate-spin' : ''}`}
-                  />
-                }
-                onClick={() => void refreshRecords()}
+                leftIcon={<ArrowLeft className="h-4 w-4" />}
+                onClick={() => navigate('/app/history')}
               >
-                Check Status
+                Back to History
               </AnimatedButton>
-            )}
-            <AnimatedButton
-              variant="outline"
-              size="sm"
-              leftIcon={<Eye className="h-4 w-4" />}
-              onClick={() => setContentModalOpen(true)}
-            >
-              View Content
-            </AnimatedButton>
-            <AnimatedButton
-              variant="outline"
-              size="sm"
-              leftIcon={<Printer className="h-4 w-4" />}
-              onClick={handlePrint}
-            >
-              Print Report
-            </AnimatedButton>
-            <AnimatedButton
-              size="sm"
-              leftIcon={<Download className="h-4 w-4" />}
-              onClick={handleDownload}
-            >
-              Download Report
-            </AnimatedButton>
-          </div>
-        </div>
+              {(record.decision === 'PENDING' ||
+                (record.decision === 'BLOCKED' && !record.repairPlan)) && (
+                  <AnimatedButton
+                    variant="outline"
+                    size="sm"
+                    leftIcon={
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${loadingRecords ? 'animate-spin' : ''}`}
+                      />
+                    }
+                    onClick={() => void refreshRecords()}
+                  >
+                    {record.decision === 'BLOCKED'
+                      ? 'Check Repair Status'
+                      : 'Check Status'}
+                  </AnimatedButton>
+                )}
+              <AnimatedButton
+                variant="outline"
+                size="sm"
+                leftIcon={<Eye className="h-4 w-4" />}
+                onClick={() => setContentModalOpen(true)}
+              >
+                View Content
+              </AnimatedButton>
+              <AnimatedButton
+                variant="outline"
+                size="sm"
+                leftIcon={<Printer className="h-4 w-4" />}
+                onClick={handlePrint}
+              >
+                Print Report
+              </AnimatedButton>
+              <AnimatedButton
+                variant="lowkey"
+                size="sm"
+                leftIcon={<Download className="h-4 w-4" />}
+                onClick={handleDownload}
+              >
+                Download Report
+              </AnimatedButton>
+            </div>
+          }
+        />
+
+        <div className="mx-auto max-w-7xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
 
         {/* Decision Header Card */}
         <GlassCard elevated className={`border ${decisionSummaryColor}`}>
@@ -277,42 +305,55 @@ export function ModerationReportPage() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <StatusBadge status={record.decision} size="md" />
                 <StatusBadge status={record.processingStatus} size="sm" />
-                <span className="font-mono text-xs text-[#64748B]">
+                <span className="font-mono text-xs text-[#C8B9A6]">
                   Report ID: {record.id}
                 </span>
               </div>
-              <h2 className="mt-3 text-xl font-extrabold text-[#0F172A] sm:text-2xl">
+              <h2 className="mt-3 text-xl font-extrabold text-[#EDE3D5] sm:text-2xl">
                 {record.contentName}
               </h2>
-              <p className="mt-1 text-sm text-[#475569]">
+              <p className="mt-1 text-sm text-[#C8B9A6]">
                 {record.decision === 'APPROVED' &&
-                  'APPROVED: Content passed the configured moderation policy.'}
+                  (record.contentType === 'video'
+                    ? 'APPROVED: Both extracted video frames and audio track passed safety checks, so the entire video is approved.'
+                    : 'APPROVED: Content passed automated safety verification.')}
                 {record.decision === 'BLOCKED' &&
-                  'BLOCKED: A high-confidence policy violation was detected.'}
+                  (record.contentType === 'video'
+                    ? 'BLOCKED: A safety violation was detected in the video frames or audio track.'
+                    : 'BLOCKED: Unsafe content was detected during analysis.')}
                 {record.decision === 'NEEDS REVIEW' &&
-                  'NEEDS REVIEW: Human verification is required.'}
+                  'NEEDS REVIEW: Content requires manual review.'}
                 {record.decision === 'FAILED' &&
-                  'FAILED: Processing failed and may need retry.'}
+                  'FAILED: Processing could not be completed. Please retry.'}
                 {record.decision === 'PENDING' &&
-                  'PENDING: Saved securely to Supabase. Awaiting AI moderation output from the Edge Function pipeline.'}
+                  'PENDING: Your submission is queued and awaiting automated analysis.'}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 text-right shadow-2xs">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                Model Confidence
+            <div className="rounded-2xl border border-[#EDE3D5]/14 bg-[#171513] px-4 py-3 text-right">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#C8B9A6]">
+                Confidence Score
               </p>
-              <p className="mt-0.5 font-display text-2xl font-extrabold text-[#0F172A]">
+              <p className="mt-0.5 font-display text-2xl font-extrabold text-[#EDE3D5]">
                 {confidencePercent !== null ? `${confidencePercent}%` : '—'}
               </p>
-              {record.isDemoData && (
-                <p className="text-[10px] font-semibold text-[#7C3AED]">
-                  Illustrative Demo Value
-                </p>
-              )}
             </div>
           </div>
         </GlassCard>
+
+        {/* Prominent Full-Width AI Repair Plan right below Decision Banner */}
+        {record.repairPlan && (
+          <ContentRepairPlanCard plan={record.repairPlan} />
+        )}
+
+        {record.decision === 'BLOCKED' &&
+          !record.repairPlan &&
+          repairPlanError && (
+            <div className="rounded-2xl border border-[#D2AA77]/35 bg-[#D2AA77]/12 p-4 text-xs text-[#E6C79C]">
+              <p className="font-bold">Repair details currently unavailable</p>
+              <p className="mt-1">{repairPlanError}</p>
+            </div>
+          )}
 
         {/* Report Grid */}
         <div className="grid gap-6 lg:grid-cols-12">
@@ -322,7 +363,7 @@ export function ModerationReportPage() {
               title="Content Preview"
               subtitle={
                 record.signedPreviewUrl
-                  ? 'Private signed-URL preview (user-scoped)'
+                  ? 'Private workspace asset preview'
                   : `${record.contentType.toUpperCase()} asset overview`
               }
               icon={<Eye className="h-4.5 w-4.5" />}
@@ -330,43 +371,43 @@ export function ModerationReportPage() {
               {renderMediaPreview(true)}
 
               <dl className="mt-5 grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl bg-[#F8FAFC] p-3">
-                  <dt className="text-[#64748B]">File Name</dt>
-                  <dd className="mt-0.5 truncate font-semibold text-[#0F172A]">
+                <div className="rounded-xl border border-[#EDE3D5]/10 bg-[#171513] p-3">
+                  <dt className="text-[#A79986]">File Name</dt>
+                  <dd className="mt-0.5 truncate font-semibold text-[#EDE3D5]">
                     {record.contentName}
                   </dd>
                 </div>
-                <div className="rounded-xl bg-[#F8FAFC] p-3">
-                  <dt className="text-[#64748B]">Content Type</dt>
-                  <dd className="mt-0.5 font-semibold capitalize text-[#0F172A]">
+                <div className="rounded-xl border border-[#EDE3D5]/10 bg-[#171513] p-3">
+                  <dt className="text-[#A79986]">Content Type</dt>
+                  <dd className="mt-0.5 font-semibold capitalize text-[#EDE3D5]">
                     {record.contentType}
                   </dd>
                 </div>
-                <div className="rounded-xl bg-[#F8FAFC] p-3">
-                  <dt className="text-[#64748B]">File Size</dt>
-                  <dd className="mt-0.5 font-semibold text-[#0F172A]">
+                <div className="rounded-xl border border-[#EDE3D5]/10 bg-[#171513] p-3">
+                  <dt className="text-[#A79986]">File Size</dt>
+                  <dd className="mt-0.5 font-semibold text-[#EDE3D5]">
                     {formatBytes(record.fileSizeBytes)}
                   </dd>
                 </div>
-                <div className="rounded-xl bg-[#F8FAFC] p-3">
-                  <dt className="text-[#64748B]">Upload Date</dt>
-                  <dd className="mt-0.5 font-semibold text-[#0F172A]">
+                <div className="rounded-xl border border-[#EDE3D5]/10 bg-[#171513] p-3">
+                  <dt className="text-[#A79986]">Upload Date</dt>
+                  <dd className="mt-0.5 font-semibold text-[#EDE3D5]">
                     {formatDateTime(record.uploadDate)}
                   </dd>
                 </div>
                 {record.durationSec !== undefined &&
                   record.durationSec !== null && (
-                    <div className="rounded-xl bg-[#F8FAFC] p-3">
-                      <dt className="text-[#64748B]">Duration</dt>
-                      <dd className="mt-0.5 font-semibold text-[#0F172A]">
+                    <div className="rounded-xl border border-[#EDE3D5]/10 bg-[#171513] p-3">
+                      <dt className="text-[#A79986]">Duration</dt>
+                      <dd className="mt-0.5 font-semibold text-[#EDE3D5]">
                         {formatDuration(record.durationSec)}
                       </dd>
                     </div>
                   )}
                 {record.language && (
-                  <div className="rounded-xl bg-[#F8FAFC] p-3">
-                    <dt className="text-[#64748B]">Language</dt>
-                    <dd className="mt-0.5 font-semibold text-[#0F172A]">
+                  <div className="rounded-xl border border-[#EDE3D5]/10 bg-[#171513] p-3">
+                    <dt className="text-[#A79986]">Language</dt>
+                    <dd className="mt-0.5 font-semibold text-[#EDE3D5]">
                       {record.language}
                     </dd>
                   </div>
@@ -375,24 +416,32 @@ export function ModerationReportPage() {
             </ReportCard>
           </div>
 
-          {/* Right Column: Findings, Explanation, Detected Text & Timestamps */}
+          {/* Right Column: Dual-Stream Video Summary, Findings, Explanation, Detected Text & Timestamps */}
           <div className="space-y-6 lg:col-span-7">
+            {record.contentType === 'video' && (
+              <VideoModalitySummary record={record} />
+            )}
+
+            {record.crossModalReport && (
+              <CrossModalReportCard report={record.crossModalReport} />
+            )}
+
             <ReportCard
               title="Detected Categories & Severity"
-              subtitle="Policy classification results"
+              subtitle="Safety classification results"
               icon={<ShieldAlert className="h-4.5 w-4.5" />}
             >
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-                  <p className="text-xs font-semibold text-[#64748B]">
+                <div className="rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-4">
+                  <p className="text-xs font-semibold text-[#C8B9A6]">
                     Severity Level
                   </p>
-                  <p className="mt-1 text-lg font-bold text-[#0F172A]">
+                  <p className="mt-1 text-lg font-bold text-[#EDE3D5]">
                     {record.severityLevel}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-                  <p className="text-xs font-semibold text-[#64748B]">
+                <div className="rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-4">
+                  <p className="text-xs font-semibold text-[#C8B9A6]">
                     Processing Status
                   </p>
                   <div className="mt-1.5">
@@ -402,23 +451,23 @@ export function ModerationReportPage() {
               </div>
 
               <div className="mt-4">
-                <p className="text-xs font-semibold text-[#64748B]">
-                  Detected Policy Categories
+                <p className="text-xs font-semibold text-[#C8B9A6]">
+                  Detected Categories
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {record.decision === 'PENDING' ? (
-                    <span className="rounded-xl border border-[#2563EB]/25 bg-[#2563EB]/8 px-3 py-1.5 text-xs font-semibold text-[#2563EB]">
-                      Pending AI moderation pipeline
+                    <span className="rounded-xl border border-[#D2AA77]/30 bg-[#D2AA77]/12 px-3 py-1.5 text-xs font-semibold text-[#D2AA77]">
+                      Analysis in progress
                     </span>
                   ) : record.detectedCategories.length === 0 ? (
-                    <span className="rounded-xl border border-[#16A34A]/25 bg-[#16A34A]/8 px-3 py-1.5 text-xs font-semibold text-[#16A34A]">
-                      No policy violations detected
+                    <span className="rounded-xl border border-emerald-500/30 bg-emerald-500/12 px-3 py-1.5 text-xs font-semibold text-emerald-300">
+                      No violations detected
                     </span>
                   ) : (
                     record.detectedCategories.map((cat) => (
                       <span
                         key={cat}
-                        className="rounded-xl border border-[#DC2626]/25 bg-[#DC2626]/8 px-3 py-1.5 text-xs font-semibold text-[#DC2626]"
+                        className="rounded-xl border border-red-500/30 bg-red-500/12 px-3 py-1.5 text-xs font-semibold text-red-300"
                       >
                         {cat}
                       </span>
@@ -427,12 +476,12 @@ export function ModerationReportPage() {
                 </div>
               </div>
 
-              <div className="mt-5 rounded-xl border border-[#E2E8F0] bg-white p-4">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+              <div className="mt-5 rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D2AA77]">
                   <Sparkles className="h-3.5 w-3.5" />
                   Explanation
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-[#334155]">
+                <p className="mt-2 text-sm leading-relaxed text-[#EDE3D5]">
                   {record.explanation}
                 </p>
               </div>
@@ -449,7 +498,7 @@ export function ModerationReportPage() {
                 }
                 subtitle={
                   record.contentType === 'video' && record.detectedText
-                    ? 'Spoken audio extracted from video for speech moderation'
+                    ? 'Spoken audio extracted from video for speech inspection'
                     : 'Text content associated with this record'
                 }
                 icon={
@@ -461,7 +510,7 @@ export function ModerationReportPage() {
                   )
                 }
               >
-                <pre className="whitespace-pre-wrap rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 font-mono text-xs leading-relaxed text-[#0F172A]">
+                <pre className="whitespace-pre-wrap rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-4 font-mono text-xs leading-relaxed text-[#EDE3D5]">
                   {record.detectedText ?? record.textContent}
                 </pre>
               </ReportCard>
@@ -483,29 +532,28 @@ export function ModerationReportPage() {
                   <div className="grid gap-6 sm:grid-cols-2">
                     <ReportCard
                       title="Video Frame Analysis"
-                      subtitle="Visual frame moderation findings"
+                      subtitle="Visual frame findings"
                       icon={<Video className="h-4.5 w-4.5" />}
                     >
                       {frameFindings.length === 0 ? (
-                        <p className="text-xs text-[#64748B]">
-                          No visual frame violations logged in{' '}
-                          <code className="font-mono">moderation_findings</code>.
+                        <p className="text-xs text-[#C8B9A6]">
+                          No visual frame violations detected.
                         </p>
                       ) : (
                         <div className="space-y-2.5">
                           {frameFindings.map((ts, idx) => (
                             <div
                               key={idx}
-                              className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+                              className="rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-3.5"
                             >
-                              <span className="font-mono text-xs font-bold text-[#2563EB]">
+                              <span className="font-mono text-xs font-bold text-[#D2AA77]">
                                 {formatDuration(ts.startSec)} –{' '}
                                 {formatDuration(ts.endSec)}
                               </span>
-                              <p className="mt-0.5 text-xs font-semibold text-[#0F172A]">
+                              <p className="mt-0.5 text-xs font-semibold text-[#EDE3D5]">
                                 {ts.category} ({ts.severity})
                               </p>
-                              <p className="text-xs text-[#64748B]">
+                              <p className="text-xs text-[#C8B9A6]">
                                 {ts.note}
                               </p>
                             </div>
@@ -516,29 +564,28 @@ export function ModerationReportPage() {
 
                     <ReportCard
                       title="Extracted Audio Analysis"
-                      subtitle="Audio track speech & abuse findings"
+                      subtitle="Audio track speech findings"
                       icon={<Mic className="h-4.5 w-4.5" />}
                     >
                       {audioFindings.length === 0 ? (
-                        <p className="text-xs text-[#64748B]">
-                          No audio track violations logged in{' '}
-                          <code className="font-mono">moderation_findings</code>.
+                        <p className="text-xs text-[#C8B9A6]">
+                          No audio track violations detected.
                         </p>
                       ) : (
                         <div className="space-y-2.5">
                           {audioFindings.map((ts, idx) => (
                             <div
                               key={idx}
-                              className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+                              className="rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-3.5"
                             >
-                              <span className="font-mono text-xs font-bold text-[#7C3AED]">
+                              <span className="font-mono text-xs font-bold text-[#D2AA77]">
                                 {formatDuration(ts.startSec)} –{' '}
                                 {formatDuration(ts.endSec)}
                               </span>
-                              <p className="mt-0.5 text-xs font-semibold text-[#0F172A]">
+                              <p className="mt-0.5 text-xs font-semibold text-[#EDE3D5]">
                                 {ts.category} ({ts.severity})
                               </p>
-                              <p className="text-xs text-[#64748B]">
+                              <p className="text-xs text-[#C8B9A6]">
                                 {ts.note}
                               </p>
                             </div>
@@ -561,17 +608,17 @@ export function ModerationReportPage() {
                       {allFindings.map((ts, idx) => (
                         <div
                           key={idx}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-3.5"
                         >
                           <div>
-                            <span className="font-mono text-xs font-bold text-[#2563EB]">
+                            <span className="font-mono text-xs font-bold text-[#D2AA77]">
                               {formatDuration(ts.startSec)} –{' '}
                               {formatDuration(ts.endSec)}
                             </span>
-                            <p className="mt-0.5 text-xs font-semibold text-[#0F172A]">
+                            <p className="mt-0.5 text-xs font-semibold text-[#EDE3D5]">
                               {ts.category} ({ts.severity})
                             </p>
-                            <p className="text-xs text-[#64748B]">{ts.note}</p>
+                            <p className="text-xs text-[#C8B9A6]">{ts.note}</p>
                           </div>
                         </div>
                       ))}
@@ -590,7 +637,7 @@ export function ModerationReportPage() {
           open={contentModalOpen}
           onClose={() => setContentModalOpen(false)}
           title={record.contentName}
-          description={`Structured inspection modal • ${record.isDemoData ? 'DEMO DATA Fixture' : 'Private Supabase Asset'}`}
+          description="Asset Inspection • Private Media Asset"
           size="lg"
           footer={
             <AnimatedButton
@@ -602,20 +649,21 @@ export function ModerationReportPage() {
             </AnimatedButton>
           }
         >
-          <div className="space-y-4 text-sm text-[#475569]">
+          <div className="space-y-4 text-sm text-[#C8B9A6]">
             {renderMediaPreview(false)}
             {(record.detectedText || record.textContent) && (
               <div>
-                <p className="mb-1.5 text-xs font-bold uppercase text-[#64748B]">
+                <p className="mb-1.5 text-xs font-bold uppercase text-[#C8B9A6]">
                   Content Text
                 </p>
-                <div className="rounded-xl border border-[#E2E8F0] bg-white p-3 font-mono text-xs text-[#0F172A]">
+                <div className="rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-3 font-mono text-xs text-[#EDE3D5]">
                   {record.detectedText ?? record.textContent}
                 </div>
               </div>
             )}
           </div>
         </Modal>
+        </div>
       </PageTransition>
     </DashboardLayout>
   );

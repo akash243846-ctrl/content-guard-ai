@@ -22,7 +22,8 @@ export type SupabaseBucketName =
   | 'original-media'
   | 'uploaded-images'
   | 'processed-audio'
-  | 'extracted-frames';
+  | 'extracted-frames'
+  | 'repaired-videos';
 
 export type ModerationDecision =
   | 'APPROVED'
@@ -46,6 +47,94 @@ export type PolicyAction = 'Approve' | 'Block' | 'Needs Review';
 
 export type FindingSource = 'video_frame' | 'audio_track' | 'general';
 
+export type ModalityStatus =
+  | 'APPROVED'
+  | 'BLOCKED'
+  | 'NEEDS REVIEW'
+  | 'PENDING'
+  | 'FAILED'
+  | 'NO AUDIO';
+
+export type CrossModalConsistency =
+  | 'CONSISTENT'
+  | 'CONTRADICTORY'
+  | 'UNCLEAR'
+  | 'PARTIAL_INPUT';
+
+export type CrossModalRecommendation =
+  | 'APPROVED'
+  | 'BLOCKED'
+  | 'NEEDS_REVIEW';
+
+export type CrossModalReportStatus =
+  | 'COMPLETED'
+  | 'PARTIAL_INPUT'
+  | 'FAILED';
+
+export interface CrossModalReport {
+  id: string;
+  uploadId: string;
+  originalDecision: string;
+  sceneContext: string;
+  audioVisualConsistency: CrossModalConsistency;
+  mismatchesDetected: string[];
+  falsePositiveLikely: boolean;
+  falsePositiveReason: string;
+  contextualRiskLevel: SeverityLevel;
+  confidenceScore: number | null;
+  contextualRecommendation: CrossModalRecommendation;
+  reasoning: string;
+  status: CrossModalReportStatus;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface VideoFrameCheckItem {
+  frameNumber: number;
+  timestampSeconds: number;
+  severity: string;
+  reason: string;
+  flagged: boolean;
+  categories: string[];
+}
+
+export interface VideoModalityBreakdown {
+  framesStatus: ModalityStatus;
+  framesSummary: string;
+  framesAnalyzedCount?: number;
+  frameResults?: VideoFrameCheckItem[];
+  firstVisualViolationLabel?: string | null;
+  audioStatus: ModalityStatus;
+  audioSummary: string;
+  audioLanguage?: string | null;
+  firstAudioViolationLabel?: string | null;
+  combinedVerdictReason: string;
+}
+
+export interface RepairActionItem {
+  timestamp_start_seconds: number;
+  timestamp_end_seconds: number;
+  frame_number?: number;
+  action: string;
+  reason: string;
+}
+
+export interface ContentRepairPlan {
+  id: string;
+  uploadId: string;
+  repairRequired: boolean;
+  repairSummary: string;
+  visualRepairs: RepairActionItem[];
+  audioRepairs: RepairActionItem[];
+  status: string;
+  createdAt: string;
+  repairedStorageBucket?: string | null;
+  repairedStoragePath?: string | null;
+  repairedFileSizeBytes?: number | null;
+  repairedDurationSec?: number | null;
+  repairedAt?: string | null;
+}
+
 export interface VideoTimestampFinding {
   startSec: number;
   endSec: number;
@@ -59,7 +148,6 @@ export interface VideoTimestampFinding {
 
 export interface ModerationRecord {
   id: string;
-  isDemoData: boolean;
   contentName: string;
   contentType: ContentType;
   fileSizeBytes: number | null;
@@ -77,6 +165,8 @@ export interface ModerationRecord {
   language?: TextLanguage;
   timestamps?: VideoTimestampFinding[];
   rawMetadata?: Record<string, unknown> | null;
+  repairPlan?: ContentRepairPlan | null;
+  crossModalReport?: CrossModalReport | null;
   previewLabel?: string;
   textContent?: string;
   storageBucket?: string | null;
@@ -184,5 +274,4 @@ export interface ApiRequestLog {
   statusCode: number;
   contentType: ContentType;
   latencyMs: number;
-  isDemoData: boolean;
 }

@@ -2,12 +2,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bell,
   ChevronRight,
-  Database,
+  Home,
   LogOut,
   Menu,
   Search,
   Settings,
-  Shield,
   UserCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -33,16 +32,6 @@ const ROUTE_TITLES: Array<{ match: string; title: string; crumb: string }> = [
     title: 'Reports & Analytics',
     crumb: 'Reports & Analytics',
   },
-  {
-    match: '/app/policies',
-    title: 'Moderation Policies',
-    crumb: 'Moderation Policies',
-  },
-  {
-    match: '/app/api',
-    title: 'API Integration',
-    crumb: 'API Integration',
-  },
   { match: '/app/settings', title: 'User Settings', crumb: 'Settings' },
   { match: '/app/profile', title: 'User Profile', crumb: 'User Profile' },
   { match: '/app/help', title: 'Help & Support', crumb: 'Help & Support' },
@@ -53,16 +42,13 @@ const QUICK_NAV_ITEMS = [
   { label: 'Scan Image, Video, Audio, or Text', to: '/app/scanner' },
   { label: 'Browse Moderation History', to: '/app/history' },
   { label: 'View Reports & Analytics', to: '/app/analytics' },
-  { label: 'Configure Moderation Policies', to: '/app/policies' },
-  { label: 'API Docs & Integration Status', to: '/app/api' },
   { label: 'User Profile & Account Settings', to: '/app/settings' },
+  { label: 'Help & Support', to: '/app/help' },
 ];
 
 export function Topbar() {
   const {
     setMobileMenuOpen,
-    showDemoData,
-    setShowDemoData,
     settings,
     records,
     schemaReady,
@@ -120,7 +106,7 @@ export function Topbar() {
       .slice(0, 4)
       .map((r) => ({
         type: 'record' as const,
-        label: `${r.contentName} (${r.decision} • DEMO)`,
+        label: `${r.contentName} (${r.decision})`,
         to: `/app/reports/${r.id}`,
       }));
 
@@ -130,27 +116,19 @@ export function Topbar() {
   const notifications = [
     {
       id: 'n1',
-      title: user ? 'Supabase Auth Active' : 'Direct Workspace Mode',
+      title: user ? 'Session Active' : 'Workspace Guest Preview',
       body: user
         ? `Signed in as ${user.email}.`
-        : 'Login & Sign-in are currently disabled for direct access.',
-      time: 'Access Mode',
+        : 'Sign in to access your saved scans and video repair reports.',
+      time: 'Account',
     },
     {
       id: 'n2',
-      title: schemaReady ? 'Database Tables Connected' : 'SQL Setup Needed',
+      title: schemaReady ? 'Analysis Service Online' : 'Connecting Workspace',
       body: schemaReady
-        ? 'Profiles, uploads, rules, and reports sync directly with Supabase.'
-        : 'Run supabase/migrations/001_contentguard_schema.sql in SQL Editor.',
-      time: 'Supabase DB',
-    },
-    {
-      id: 'n3',
-      title: showDemoData ? 'Demo Fixture View Active' : 'Live Workspace Data',
-      body: showDemoData
-        ? 'Illustrative records marked DEMO DATA are shown.'
-        : 'Showing locally staged & Supabase records.',
-      time: 'Data Mode',
+        ? 'Your moderation scans, safety verdicts, and video repair reports sync automatically.'
+        : 'Checking service availability for scans and saved reports.',
+      time: 'Service',
     },
   ];
 
@@ -162,14 +140,14 @@ export function Topbar() {
     .join('');
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/85 backdrop-blur-md">
-      <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
+    <header className="sticky top-0 z-30 border-b border-[#EDE3D5]/10 bg-[#151311]/70 backdrop-blur-xl">
+      <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
         {/* Left: Mobile Trigger + Title & Breadcrumb */}
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-4">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F1F5F9] lg:hidden"
+            className="cg-interactive-btn inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#EDE3D5]/15 bg-[#231F1B] text-[#EDE3D5] lg:hidden"
             aria-label="Open navigation menu"
           >
             <Menu className="h-5 w-5" />
@@ -178,17 +156,21 @@ export function Topbar() {
           <div className="min-w-0">
             <nav
               aria-label="Breadcrumb"
-              className="hidden items-center gap-1 text-[11px] font-medium text-[#64748B] sm:flex"
+              className="hidden items-center gap-1 text-[11px] font-medium text-[#C8B9A6] sm:flex"
             >
-              <Link to="/app" className="hover:text-[#2563EB]">
+              <Link to="/" className="hover:text-[#D2AA77]">
+                Home
+              </Link>
+              <ChevronRight className="h-3 w-3" />
+              <Link to="/app" className="hover:text-[#D2AA77]">
                 Workspace
               </Link>
               <ChevronRight className="h-3 w-3" />
-              <span className="truncate text-[#0F172A]">
+              <span className="truncate text-[#EDE3D5]">
                 {currentRoute.crumb}
               </span>
             </nav>
-            <h1 className="truncate text-base font-bold text-[#0F172A] sm:text-lg">
+            <h1 className="truncate text-base font-extrabold text-[#EDE3D5] sm:text-lg">
               {currentRoute.title}
             </h1>
           </div>
@@ -198,16 +180,16 @@ export function Topbar() {
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Quick Search */}
           <div className="relative hidden md:block">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#C8B9A6]" />
             <input
               type="search"
               value={searchQuery}
               onFocus={() => setSearchOpen(true)}
               onBlur={() => setTimeout(() => setSearchOpen(false), 180)}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search pages or demo records..."
+              placeholder="Search scans or pages..."
               aria-label="Quick workspace search"
-              className="h-9 w-56 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pr-3 pl-9 text-xs text-[#0F172A] placeholder:text-[#94A3B8] transition-all focus:w-72 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+              className="h-9 w-56 rounded-xl border border-[#EDE3D5]/14 bg-[#151311] pr-3 pl-9 text-xs text-[#EDE3D5] placeholder:text-[#9C8E7D] transition-all focus:w-72 focus:border-[#D2AA77] focus:bg-[#1E1B18] focus:outline-none"
             />
 
             <AnimatePresence>
@@ -216,10 +198,10 @@ export function Topbar() {
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 4 }}
-                  className="absolute right-0 mt-2 w-80 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white p-1.5 shadow-xl"
+                  className="absolute right-0 mt-2 w-80 overflow-hidden rounded-2xl border border-[#EDE3D5]/15 bg-[#1E1B18] p-1.5 shadow-2xl shadow-black/50"
                 >
                   {searchResults.length === 0 ? (
-                    <p className="px-3 py-3 text-xs text-[#64748B]">
+                    <p className="px-3 py-3 text-xs text-[#C8B9A6]">
                       No matching pages or records for &ldquo;{searchQuery}
                       &rdquo;.
                     </p>
@@ -233,10 +215,10 @@ export function Topbar() {
                           setSearchQuery('');
                           setSearchOpen(false);
                         }}
-                        className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9]"
+                        className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium text-[#EDE3D5] hover:bg-[#272320]"
                       >
                         <span className="truncate">{res.label}</span>
-                        <span className="ml-2 rounded bg-[#EEF2FF] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#2563EB]">
+                        <span className="ml-2 rounded bg-[#D2AA77]/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#D2AA77]">
                           {res.type}
                         </span>
                       </button>
@@ -247,26 +229,15 @@ export function Topbar() {
             </AnimatePresence>
           </div>
 
-          {/* Demo Data vs Live Empty State Switcher */}
-          <button
-            type="button"
-            onClick={() => {
-              const next = !showDemoData;
-              setShowDemoData(next);
-              addToast({
-                title: next ? 'Demo Data Enabled' : 'Empty Live State Enabled',
-                description: next
-                  ? 'Showing clearly marked DEMO DATA fixtures across charts and tables.'
-                  : 'Hiding demo fixtures to preview zero-record live empty states.',
-                variant: 'info',
-              });
-            }}
-            className="hidden items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#2563EB]/30 hover:bg-white sm:inline-flex"
-            title="Toggle between illustrative DEMO DATA fixtures and empty Live state"
+          {/* Quick Back to Homepage */}
+          <Link
+            to="/"
+            className="cg-interactive-btn inline-flex items-center gap-1.5 rounded-xl border border-[#EDE3D5]/15 bg-[#231F1B] px-3 py-1.5 text-xs font-bold text-[#EDE3D5] hover:border-[#D2AA77]/45 hover:bg-[#2B2621]"
+            title="Go to Homepage"
           >
-            <Database className="h-3.5 w-3.5 text-[#7C3AED]" />
-            <span>{showDemoData ? 'Demo Data: On' : 'Live Empty Mode'}</span>
-          </button>
+            <Home className="h-3.5 w-3.5 text-[#D2AA77]" />
+            <span className="hidden sm:inline">Home</span>
+          </Link>
 
           <div className="hidden xl:block">
             <StatusBadge status={user ? 'CONNECTED' : 'PREVIEW MODE'} size="sm" />
@@ -281,10 +252,10 @@ export function Topbar() {
                 setProfileOpen(false);
               }}
               aria-label="Notifications"
-              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#EDE3D5]/15 bg-[#231F1B] text-[#C8B9A6] transition-colors hover:border-[#D2AA77]/40 hover:text-[#EDE3D5]"
             >
               <Bell className="h-4.5 w-4.5" />
-              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#2563EB]" />
+              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#D2AA77]" />
             </button>
 
             <AnimatePresence>
@@ -293,10 +264,10 @@ export function Topbar() {
                   initial={{ opacity: 0, y: 8, scale: 0.97 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.97 }}
-                  className="absolute right-0 mt-2 w-80 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xl"
+                  className="absolute right-0 mt-2 w-80 overflow-hidden rounded-2xl border border-[#EDE3D5]/15 bg-[#1E1B18] shadow-2xl shadow-black/50"
                 >
-                  <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
-                    <span className="text-xs font-bold text-[#0F172A]">
+                  <div className="flex items-center justify-between border-b border-[#EDE3D5]/10 bg-[#171513] px-4 py-3">
+                    <span className="text-xs font-bold text-[#EDE3D5]">
                       Workspace Notifications
                     </span>
                     <StatusBadge
@@ -304,18 +275,18 @@ export function Topbar() {
                       size="sm"
                     />
                   </div>
-                  <div className="divide-y divide-[#F1F5F9]">
+                  <div className="divide-y divide-[#EDE3D5]/8">
                     {notifications.map((n) => (
                       <div key={n.id} className="p-3.5">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold text-[#0F172A]">
+                          <p className="text-xs font-semibold text-[#EDE3D5]">
                             {n.title}
                           </p>
-                          <span className="text-[10px] text-[#94A3B8]">
+                          <span className="text-[10px] text-[#9C8E7D]">
                             {n.time}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
+                        <p className="mt-1 text-xs leading-relaxed text-[#C8B9A6]">
                           {n.body}
                         </p>
                       </div>
@@ -335,12 +306,12 @@ export function Topbar() {
                 setNotifOpen(false);
               }}
               aria-label="Open profile menu"
-              className="flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white py-1 pr-2.5 pl-1.5 transition-colors hover:bg-[#F8FAFC]"
+              className="flex items-center gap-2 rounded-xl border border-[#EDE3D5]/15 bg-[#231F1B] py-1 pr-2.5 pl-1.5 transition-colors hover:border-[#D2AA77]/45"
             >
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#2563EB] to-[#7C3AED] text-xs font-bold text-white">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#D2AA77] text-xs font-bold text-[#171513]">
                 {initials || 'CG'}
               </div>
-              <span className="hidden max-w-28 truncate text-xs font-semibold text-[#0F172A] sm:inline">
+              <span className="hidden max-w-28 truncate text-xs font-semibold text-[#EDE3D5] sm:inline">
                 {settings.profile.fullName}
               </span>
             </button>
@@ -351,13 +322,13 @@ export function Topbar() {
                   initial={{ opacity: 0, y: 8, scale: 0.97 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.97 }}
-                  className="absolute right-0 mt-2 w-60 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white p-1.5 shadow-xl"
+                  className="absolute right-0 mt-2 w-60 overflow-hidden rounded-2xl border border-[#EDE3D5]/15 bg-[#1E1B18] p-1.5 shadow-2xl shadow-black/50"
                 >
-                  <div className="border-b border-[#F1F5F9] px-3 py-2.5">
-                    <p className="truncate text-xs font-bold text-[#0F172A]">
+                  <div className="border-b border-[#EDE3D5]/10 px-3 py-2.5">
+                    <p className="truncate text-xs font-bold text-[#EDE3D5]">
                       {settings.profile.fullName}
                     </p>
-                    <p className="truncate text-[11px] text-[#64748B]">
+                    <p className="truncate text-[11px] text-[#C8B9A6]">
                       {settings.profile.email}
                     </p>
                   </div>
@@ -368,9 +339,9 @@ export function Topbar() {
                       setProfileOpen(false);
                       navigate('/app/profile');
                     }}
-                    className="mt-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9]"
+                    className="mt-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#EDE3D5] hover:bg-[#272320]"
                   >
-                    <UserCircle className="h-4 w-4 text-[#64748B]" />
+                    <UserCircle className="h-4 w-4 text-[#D2AA77]" />
                     User Profile
                   </button>
                   <button
@@ -379,23 +350,12 @@ export function Topbar() {
                       setProfileOpen(false);
                       navigate('/app/settings');
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9]"
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#EDE3D5] hover:bg-[#272320]"
                   >
-                    <Settings className="h-4 w-4 text-[#64748B]" />
+                    <Settings className="h-4 w-4 text-[#D2AA77]" />
                     Workspace Settings
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileOpen(false);
-                      navigate('/app/policies');
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9]"
-                  >
-                    <Shield className="h-4 w-4 text-[#64748B]" />
-                    Moderation Policies
-                  </button>
-                  <div className="my-1 border-t border-[#F1F5F9]" />
+                  <div className="my-1 border-t border-[#EDE3D5]/10" />
                   <button
                     type="button"
                     onClick={async () => {
@@ -404,13 +364,13 @@ export function Topbar() {
                         await signOut();
                         addToast({
                           title: 'Signed Out',
-                          description: 'Your Supabase session has ended.',
+                          description: 'Your workspace session has ended safely.',
                           variant: 'info',
                         });
                       }
                       navigate('/login');
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#DC2626] hover:bg-[#DC2626]/8"
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-red-400 hover:bg-red-500/10"
                   >
                     <LogOut className="h-4 w-4" />
                     Sign Out

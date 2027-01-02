@@ -9,7 +9,7 @@ export function LoadingSkeleton({
 }: LoadingSkeletonProps) {
   if (variant === 'chart') {
     return (
-      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6">
+      <div className="rounded-2xl border border-[#EDE3D5]/12 bg-[#1E1B18] p-6">
         <div className="mb-4 flex items-center justify-between">
           <div className="skeleton-shimmer h-5 w-44 rounded-lg" />
           <div className="skeleton-shimmer h-7 w-24 rounded-lg" />
@@ -21,7 +21,7 @@ export function LoadingSkeleton({
 
   if (variant === 'table') {
     return (
-      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
+      <div className="rounded-2xl border border-[#EDE3D5]/12 bg-[#1E1B18] p-5">
         <div className="mb-4 flex gap-3">
           <div className="skeleton-shimmer h-9 flex-1 rounded-xl" />
           <div className="skeleton-shimmer h-9 w-32 rounded-xl" />
@@ -53,7 +53,7 @@ export function LoadingSkeleton({
   }
 
   return (
-    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6">
+    <div className="rounded-2xl border border-[#EDE3D5]/12 bg-[#1E1B18] p-6">
       <div className="mb-4 flex items-center justify-between">
         <div className="skeleton-shimmer h-10 w-10 rounded-xl" />
         <div className="skeleton-shimmer h-5 w-16 rounded-full" />

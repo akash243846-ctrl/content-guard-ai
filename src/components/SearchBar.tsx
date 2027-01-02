@@ -18,7 +18,7 @@ export function SearchBar({
   return (
     <div className={`relative ${className}`}>
       <Search
-        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#C8B9A6]"
         aria-hidden="true"
       />
       <input
@@ -27,14 +27,14 @@ export function SearchBar({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className="h-10 w-full rounded-xl border border-[#E2E8F0] bg-white pr-9 pl-10 text-sm text-[#0F172A] placeholder:text-[#94A3B8] shadow-2xs transition-all focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/12 focus:outline-none"
+        className="h-10 w-full rounded-xl border border-[#EDE3D5]/15 bg-[#151311] pr-9 pl-10 text-sm text-[#EDE3D5] placeholder:text-[#9C8E7D] shadow-none transition-all focus:border-[#D2AA77] focus:ring-2 focus:ring-[#D2AA77]/20 focus:outline-none"
       />
       {value && (
         <button
           type="button"
           onClick={() => onChange('')}
           aria-label="Clear search"
-          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-[#C8B9A6] hover:bg-[#272320] hover:text-[#EDE3D5]"
         >
           <X className="h-3.5 w-3.5" />
         </button>

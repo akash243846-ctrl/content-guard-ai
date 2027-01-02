@@ -14,12 +14,12 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8FAFC] px-4 text-center">
+      <div className="bg-mesh-light flex min-h-screen flex-col items-center justify-center px-4 text-center">
         <BrandLogo to="/" size="md" />
-        <div className="mt-6 flex items-center gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white px-5 py-3 shadow-xs">
-          <Loader2 className="h-4.5 w-4.5 animate-spin text-[#2563EB]" />
-          <span className="text-sm font-medium text-[#475569]">
-            Verifying Supabase session...
+        <div className="mt-6 flex items-center gap-2.5 rounded-2xl border border-[#EDE3D5]/15 bg-[#1E1B18] px-5 py-3 shadow-lg">
+          <Loader2 className="h-4.5 w-4.5 animate-spin text-[#D2AA77]" />
+          <span className="text-sm font-medium text-[#C8B9A6]">
+            Verifying workspace session...
           </span>
         </div>
       </div>

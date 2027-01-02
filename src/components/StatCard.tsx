@@ -1,8 +1,7 @@
 import { motion } from 'framer-motion';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { useAnimatedCounter } from '../hooks/useAnimatedCounter';
 import { useReducedMotionSafe } from '../hooks/useReducedMotionSafe';
-import { StatusBadge } from './StatusBadge';
 
 interface StatCardProps {
   title: string;
@@ -12,7 +11,6 @@ interface StatCardProps {
   icon: ReactNode;
   accentGradient?: string;
   iconBgClass?: string;
-  isDemoData?: boolean;
 }
 
 export function StatCard({
@@ -21,9 +19,8 @@ export function StatCard({
   suffix = '',
   subtitle,
   icon,
-  accentGradient = 'from-[#2563EB] to-[#7C3AED]',
-  iconBgClass = 'bg-[#2563EB]/10 text-[#2563EB]',
-  isDemoData = false,
+  accentGradient = 'from-[#D2AA77] via-[#B58C5A] to-[#EDE3D5]',
+  iconBgClass = 'bg-[#26221D]/90 text-[#D2AA77] border border-[#EDE3D5]/14',
 }: StatCardProps) {
   const animated = useAnimatedCounter(Math.round(value));
   const reducedMotion = useReducedMotionSafe();
@@ -32,38 +29,57 @@ export function StatCard({
     ? animated.toLocaleString()
     : value.toFixed(1);
 
+  const handleMouseMove = (e: MouseEvent<HTMLElement>) => {
+    if (reducedMotion) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+  };
+
   return (
     <motion.article
+      onMouseMove={handleMouseMove}
       whileHover={
         reducedMotion
           ? undefined
           : { y: -4, transition: { type: 'spring', stiffness: 320, damping: 24 } }
       }
-      className="group relative overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs transition-all duration-200 hover:border-[#2563EB]/30 hover:shadow-lg hover:shadow-[#2563EB]/8"
+      className="group relative overflow-hidden rounded-2xl border border-[#EDE3D5]/12 bg-[#1B1815]/78 p-6 shadow-xl shadow-black/45 backdrop-blur-xl transition-all duration-200 hover:border-[#D2AA77]/42"
     >
-      {/* Top gradient accent stripe */}
+      {/* Top hairline light edge */}
       <div
-        className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${accentGradient} opacity-80 transition-opacity group-hover:opacity-100`}
+        className={`absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r ${accentGradient} opacity-65 transition-opacity group-hover:opacity-100`}
       />
 
-      <div className="flex items-start justify-between gap-3">
+      {/* Cursor-reactive warm studio sheen */}
+      {!reducedMotion && (
         <div
-          className={`flex h-11 w-11 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${iconBgClass}`}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+          style={{
+            background:
+              'radial-gradient(280px circle at var(--mx, 15%) var(--my, 15%), rgba(210, 170, 119, 0.10), transparent 65%)',
+          }}
+        />
+      )}
+
+      <div className="relative z-10 flex items-start justify-between gap-4">
+        <div
+          className={`flex h-12 w-12 items-center justify-center rounded-2xl transition-transform duration-200 group-hover:scale-105 ${iconBgClass}`}
         >
           {icon}
         </div>
-        {isDemoData && <StatusBadge status="DEMO DATA" size="sm" />}
       </div>
 
-      <div className="mt-4">
-        <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+      <div className="relative z-10 mt-4">
+        <p className="text-xs font-bold uppercase tracking-wider text-[#C8B9A6]">
           {title}
         </p>
-        <p className="mt-1.5 font-display text-3xl font-extrabold tracking-tight text-[#0F172A]">
+        <p className="mt-2 font-display text-3xl font-extrabold tracking-tight text-[#EDE3D5]">
           {displayVal}
           {suffix}
         </p>
-        <p className="mt-1 text-xs text-[#64748B]">{subtitle}</p>
+        <p className="mt-2 text-xs text-[#A79986]">{subtitle}</p>
       </div>
     </motion.article>
   );

@@ -53,7 +53,7 @@ export function Modal({
             animate="visible"
             exit="exit"
             onClick={onClose}
-            className="fixed inset-0 bg-slate-900/35 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
           />
 
           <motion.div
@@ -61,18 +61,18 @@ export function Modal({
             initial="hidden"
             animate="visible"
             exit="exit"
-            className={`relative z-10 w-full ${sizeMap[size]} overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl shadow-slate-900/15`}
+            className={`relative z-10 w-full ${sizeMap[size]} overflow-hidden rounded-2xl border border-[#EDE3D5]/16 bg-[#1E1B18] shadow-2xl shadow-black/60`}
           >
-            <div className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4">
+            <div className="flex items-start justify-between gap-4 border-b border-[#EDE3D5]/10 bg-[#171513] px-6 py-4">
               <div>
                 <h2
                   id="cg-modal-title"
-                  className="text-base font-bold text-[#0F172A] sm:text-lg"
+                  className="text-base font-bold text-[#EDE3D5] sm:text-lg"
                 >
                   {title}
                 </h2>
                 {description && (
-                  <p className="mt-0.5 text-xs text-[#64748B] sm:text-sm">
+                  <p className="mt-0.5 text-xs text-[#C8B9A6] sm:text-sm">
                     {description}
                   </p>
                 )}
@@ -80,7 +80,7 @@ export function Modal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg p-1.5 text-[#64748B] transition-colors hover:bg-[#E2E8F0]/70 hover:text-[#0F172A]"
+                className="rounded-lg p-1.5 text-[#C8B9A6] transition-colors hover:bg-[#272320] hover:text-[#EDE3D5]"
                 aria-label="Close modal"
               >
                 <X className="h-5 w-5" />
@@ -92,7 +92,7 @@ export function Modal({
             </div>
 
             {footer && (
-              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-3.5">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#EDE3D5]/10 bg-[#171513] px-6 py-3.5">
                 {footer}
               </div>
             )}

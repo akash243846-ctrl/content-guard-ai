@@ -36,7 +36,7 @@ export async function triggerStartModeration(
       accepted: false,
       edgeFunctionReady: false,
       n8nConfigured: false,
-      message: 'Supabase client is not configured.',
+      message: 'Analysis service is temporarily unavailable.',
     };
   }
 
@@ -75,7 +75,7 @@ export async function triggerStartModeration(
           n8nConfigured: false,
           statusCode,
           message:
-            'Upload saved securely to Supabase, but the `start-moderation` Edge Function is not deployed yet.',
+            'Content saved, but the moderation service is temporarily unavailable. Please try again later.',
         };
       }
 
@@ -98,7 +98,7 @@ export async function triggerStartModeration(
         statusCode: 202,
         message:
           data.message ??
-          'Moderation job accepted by workflow and queued for AI analysis.',
+          'Content submitted and queued for AI analysis.',
       };
     }
 
@@ -109,7 +109,7 @@ export async function triggerStartModeration(
       n8nConfigured: false,
       message:
         data?.error ??
-        'Edge Function did not acknowledge the moderation job.',
+        'Moderation engine did not acknowledge the submission.',
     };
   } catch (err) {
     return {
@@ -120,7 +120,7 @@ export async function triggerStartModeration(
       message:
         err instanceof Error
           ? err.message
-          : 'Unable to reach the `start-moderation` Supabase Edge Function.',
+          : 'Unable to reach the analysis service. Please try again.',
     };
   }
 }

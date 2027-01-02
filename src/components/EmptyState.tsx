@@ -26,13 +26,13 @@ export function EmptyState({
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#CBD5E1] bg-white/85 px-6 py-12 text-center"
+      className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#EDE3D5]/20 bg-[#1E1B18]/85 px-6 py-12 text-center"
     >
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#2563EB]/10 via-[#7C3AED]/10 to-[#06B6D4]/10 text-[#2563EB] ring-1 ring-[#2563EB]/15">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#D2AA77]/25 bg-[#272320] text-[#D2AA77]">
         {icon ?? <ShieldCheck className="h-7 w-7" aria-hidden="true" />}
       </div>
-      <h3 className="text-base font-bold text-[#0F172A] sm:text-lg">{title}</h3>
-      <p className="mt-1.5 max-w-md text-sm leading-relaxed text-[#64748B]">
+      <h3 className="text-base font-bold text-[#EDE3D5] sm:text-lg">{title}</h3>
+      <p className="mt-1.5 max-w-md text-sm leading-relaxed text-[#C8B9A6]">
         {description}
       </p>
 

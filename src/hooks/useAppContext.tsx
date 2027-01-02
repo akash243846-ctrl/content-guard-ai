@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { DEMO_MODERATION_RECORDS } from '../services/demoFixtures';
 import { fetchUserModerationRecords } from '../services/moderationService';
 import {
   fetchUserPoliciesFromSupabase,
@@ -41,14 +40,11 @@ interface AppContextValue {
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (open: boolean) => void;
 
-  /** Controls whether illustrative DEMO DATA fixtures are displayed vs real Supabase records */
-  showDemoData: boolean;
-  setShowDemoData: (show: boolean) => void;
-
   records: ModerationRecord[];
   liveRecords: ModerationRecord[];
   loadingRecords: boolean;
   schemaReady: boolean;
+  repairPlanError: string | null;
   refreshRecords: (options?: { silent?: boolean }) => Promise<void>;
   prependLiveRecord: (record: ModerationRecord) => void;
 
@@ -69,11 +65,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showDemoData, setShowDemoData] = useState(false);
 
   const [liveRecords, setLiveRecords] = useState<ModerationRecord[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(false);
   const [schemaReady, setSchemaReady] = useState(true);
+  const [repairPlanError, setRepairPlanError] = useState<string | null>(null);
 
   const [policies, setPolicies] = useState<PolicyRule[]>(() =>
     loadLocalPolicies()
@@ -110,6 +106,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const res = await fetchUserModerationRecords(user.id);
       setSchemaReady(res.schemaReady);
+      setRepairPlanError(res.repairPlanError ?? null);
       setLiveRecords(res.records);
       if (!options?.silent) {
         setLoadingRecords(false);
@@ -185,6 +182,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
           void refreshRecords({ silent: true });
         }
       )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'content_repair_plans',
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          void refreshRecords({ silent: true });
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'cross_modal_reports',
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          void refreshRecords({ silent: true });
+        }
+      )
       .subscribe();
 
     return () => {
@@ -193,17 +214,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [isAuthenticated, user?.id, refreshRecords]);
 
   // Smart fallback polling while any Supabase job is awaiting n8n completion
+  // or a freshly blocked video is awaiting its async AI repair plan
   const hasPendingBackendJobs = useMemo(
     () =>
-      liveRecords.some(
-        (r) =>
-          !r.id.startsWith('local-') &&
+      liveRecords.some((r) => {
+        if (r.id.startsWith('local-')) return false;
+        const awaitingModeration =
           !r.hasModerationResult &&
           (r.processingStatus === 'Uploaded' ||
             r.processingStatus === 'Queued' ||
-            r.processingStatus === 'Processing')
-      ),
-    [liveRecords]
+            r.processingStatus === 'Processing');
+        const awaitingRepairPlan =
+          r.decision === 'BLOCKED' &&
+          r.contentType === 'video' &&
+          (!r.repairPlan ||
+            (r.repairPlan.repairRequired &&
+              !r.repairPlan.repairedStoragePath &&
+              r.repairPlan.status !== 'REPAIRED')) &&
+          !repairPlanError &&
+          Date.now() - Date.parse(r.uploadDate) < 240_000;
+        const awaitingCrossModal =
+          r.contentType === 'video' &&
+          r.hasModerationResult &&
+          !r.crossModalReport &&
+          Date.now() - Date.parse(r.uploadDate) < 90_000;
+        return awaitingModeration || awaitingRepairPlan || awaitingCrossModal;
+      }),
+    [liveRecords, repairPlanError]
   );
 
   useEffect(() => {
@@ -265,10 +302,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSettings(structuredClone(DEFAULT_USER_SETTINGS));
   }, []);
 
-  const records = useMemo(
-    () => (showDemoData ? DEMO_MODERATION_RECORDS : liveRecords),
-    [showDemoData, liveRecords]
-  );
+  const records = liveRecords;
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -279,12 +313,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSidebarCollapsed,
       mobileMenuOpen,
       setMobileMenuOpen,
-      showDemoData,
-      setShowDemoData,
       records,
       liveRecords,
       loadingRecords,
       schemaReady,
+      repairPlanError,
       refreshRecords,
       prependLiveRecord,
       policies,
@@ -300,11 +333,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dismissToast,
       sidebarCollapsed,
       mobileMenuOpen,
-      showDemoData,
       records,
       liveRecords,
       loadingRecords,
       schemaReady,
+      repairPlanError,
       refreshRecords,
       prependLiveRecord,
       policies,

@@ -17,13 +17,11 @@ import { Modal } from '../components/Modal';
 import { PageTransition } from '../components/PageTransition';
 import { PasswordField } from '../components/PasswordField';
 import { StatusBadge } from '../components/StatusBadge';
+import { StudioHeroScene } from '../components/StudioHeroScene';
 import { useAppContext } from '../hooks/useAppContext';
 import { useAuth } from '../hooks/useAuth';
 import { DashboardLayout } from '../layouts/DashboardLayout';
-import {
-  getAuthConfigStatus,
-  updatePasswordForSignedInUser,
-} from '../services/authService';
+import { updatePasswordForSignedInUser } from '../services/authService';
 import {
   DEFAULT_USER_SETTINGS,
   validateUserSettings,
@@ -47,10 +45,10 @@ function SettingToggle({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+    <div className="flex items-center justify-between gap-4 rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-3.5">
       <div>
-        <p className="text-xs font-bold text-[#0F172A] sm:text-sm">{label}</p>
-        <p className="mt-0.5 text-xs text-[#64748B]">{description}</p>
+        <p className="text-xs font-bold text-[#EDE3D5] sm:text-sm">{label}</p>
+        <p className="mt-0.5 text-xs text-[#C8B9A6]">{description}</p>
       </div>
       <button
         type="button"
@@ -59,11 +57,11 @@ function SettingToggle({
         aria-label={label}
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-          checked ? 'bg-[#2563EB]' : 'bg-[#CBD5E1]'
+          checked ? 'bg-[#D2AA77]' : 'bg-[#2B2621]'
         }`}
       >
         <span
-          className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform ${
+          className={`inline-block h-4.5 w-4.5 transform rounded-full bg-[#171513] shadow transition-transform ${
             checked ? 'translate-x-5.5' : 'translate-x-1'
           }`}
         />
@@ -89,7 +87,7 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [clearModalOpen, setClearModalOpen] = useState(false);
 
-  // Password management state (connected to Supabase Auth)
+  // Password management state
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -98,8 +96,6 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
     ok: boolean;
     text: string;
   } | null>(null);
-
-  const authStatus = getAuthConfigStatus();
 
   const handleValidateAndOpenSave = () => {
     const check = validateUserSettings(draft);
@@ -123,14 +119,13 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
     setSaveModalOpen(false);
     addToast({
       title: res.savedToDatabase
-        ? 'Profile Saved to Supabase'
-        : 'Settings Saved Locally',
+        ? 'Profile Updated'
+        : 'Preferences Updated Locally',
       description: res.savedToDatabase
-        ? 'Profile and preferences synced with public.profiles.'
+        ? 'Your profile and workspace display preferences have been saved.'
         : !isAuthenticated
-          ? 'Saved locally in browser state (Login is currently disabled).'
-          : res.error ??
-            'Saved locally. Run 001_contentguard_schema.sql to persist in Supabase profiles table.',
+          ? 'Saved in browser session state.'
+          : res.error ?? 'Saved locally.',
       variant: res.savedToDatabase || !isAuthenticated ? 'success' : 'warning',
     });
   };
@@ -160,10 +155,10 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
   };
 
   const handleExportSettings = () => {
-    downloadJsonFile('contentguard-workspace-settings.json', draft);
+    downloadJsonFile('contentguard-profile-preferences.json', draft);
     addToast({
       title: 'Preferences Exported',
-      description: 'Downloaded workspace settings JSON file.',
+      description: 'Downloaded your workspace preferences JSON file.',
       variant: 'success',
     });
   };
@@ -173,44 +168,51 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
     setDraft(structuredClone(DEFAULT_USER_SETTINGS));
     setClearModalOpen(false);
     addToast({
-      title: 'Local Preview Storage Cleared',
-      description: 'Restored default preview profile and policy rules.',
+      title: 'Preferences Reset',
+      description: 'Restored default display preferences.',
       variant: 'info',
     });
   };
 
   return (
     <DashboardLayout>
-      <PageTransition className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl font-extrabold text-[#0F172A] sm:text-2xl">
-                {focusSection === 'profile'
-                  ? 'User Profile & Preferences'
-                  : 'User Settings'}
-              </h2>
-              <StatusBadge status="PREVIEW MODE" size="md" />
-            </div>
-            <p className="mt-1 text-sm text-[#64748B]">
-              Manage profile identity, moderation preferences, notifications,
-              security controls, and local data — prepared for Supabase.
-            </p>
-          </div>
+      <PageTransition>
+        <StudioHeroScene
+          photoSrc="/photos/repair-studio.jpg"
+          sceneWord="CONTROL"
+          eyebrow="Identity & Studio Preferences"
+          title={
+            focusSection === 'profile'
+              ? 'User Profile & Preferences'
+              : 'Account Settings'
+          }
+          subtitle="Manage your profile identity, scanner language defaults, notifications, and security settings."
+          iconSrc="/photos/icon-profile.png"
+          badge={
+            <StatusBadge
+              status={isAuthenticated ? 'CONNECTED' : 'PREVIEW MODE'}
+              size="md"
+            />
+          }
+          compact
+          actions={
+            <AnimatedButton
+              variant="lowkey"
+              size="sm"
+              leftIcon={<Save className="h-4 w-4" />}
+              onClick={handleValidateAndOpenSave}
+            >
+              Save Settings
+            </AnimatedButton>
+          }
+        />
 
-          <AnimatedButton
-            size="sm"
-            leftIcon={<Save className="h-4 w-4" />}
-            onClick={handleValidateAndOpenSave}
-          >
-            Save Settings
-          </AnimatedButton>
-        </div>
+        <div className="mx-auto max-w-7xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
 
         {formError && (
           <div
             role="alert"
-            className="flex items-center gap-2 rounded-xl border border-[#DC2626]/30 bg-[#DC2626]/8 px-4 py-3 text-xs font-semibold text-[#DC2626]"
+            className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/12 px-4 py-3 text-xs font-semibold text-red-300"
           >
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{formError}</span>
@@ -219,14 +221,14 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
 
         {/* 1. User Profile */}
         <GlassCard>
-          <div className="mb-4 flex items-center gap-2.5 border-b border-[#F1F5F9] pb-3">
-            <UserCircle className="h-5 w-5 text-[#2563EB]" />
+          <div className="mb-4 flex items-center gap-2.5 border-b border-[#EDE3D5]/10 pb-3">
+            <UserCircle className="h-5 w-5 text-[#D2AA77]" />
             <div>
-              <h3 className="text-base font-bold text-[#0F172A]">
+              <h3 className="text-base font-bold text-[#EDE3D5]">
                 User Profile
               </h3>
-              <p className="text-xs text-[#64748B]">
-                Editable profile metadata mapped to future Supabase user_profiles
+              <p className="text-xs text-[#C8B9A6]">
+                Update your account identity details
               </p>
             </div>
           </div>
@@ -235,7 +237,7 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
             <div>
               <label
                 htmlFor="prof-name"
-                className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                className="mb-1 block text-xs font-semibold text-[#EDE3D5]"
               >
                 Full Name
               </label>
@@ -249,14 +251,14 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                     profile: { ...draft.profile, fullName: e.target.value },
                   })
                 }
-                className="h-10 w-full rounded-xl border border-[#E2E8F0] px-3.5 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                className="h-10 w-full rounded-xl border border-[#EDE3D5]/16 bg-[#151311] px-3.5 text-sm text-[#EDE3D5] focus:border-[#D2AA77] focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="prof-email"
-                className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                className="mb-1 block text-xs font-semibold text-[#EDE3D5]"
               >
                 Email Address
               </label>
@@ -270,14 +272,14 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                     profile: { ...draft.profile, email: e.target.value },
                   })
                 }
-                className="h-10 w-full rounded-xl border border-[#E2E8F0] px-3.5 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                className="h-10 w-full rounded-xl border border-[#EDE3D5]/16 bg-[#151311] px-3.5 text-sm text-[#EDE3D5] focus:border-[#D2AA77] focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="prof-org"
-                className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                className="mb-1 block text-xs font-semibold text-[#EDE3D5]"
               >
                 Organization
               </label>
@@ -294,16 +296,16 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                     },
                   })
                 }
-                className="h-10 w-full rounded-xl border border-[#E2E8F0] px-3.5 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                className="h-10 w-full rounded-xl border border-[#EDE3D5]/16 bg-[#151311] px-3.5 text-sm text-[#EDE3D5] focus:border-[#D2AA77] focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="prof-role"
-                className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                className="mb-1 block text-xs font-semibold text-[#EDE3D5]"
               >
-                Workspace Role
+                Role
               </label>
               <input
                 id="prof-role"
@@ -315,23 +317,23 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                     profile: { ...draft.profile, role: e.target.value },
                   })
                 }
-                className="h-10 w-full rounded-xl border border-[#E2E8F0] px-3.5 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                className="h-10 w-full rounded-xl border border-[#EDE3D5]/16 bg-[#151311] px-3.5 text-sm text-[#EDE3D5] focus:border-[#D2AA77] focus:outline-none"
               />
             </div>
           </div>
         </GlassCard>
 
-        {/* 2. Account Preferences & 3. Notification Preferences */}
+        {/* 2. Display Preferences & 3. Notification Preferences */}
         <div className="grid gap-6 lg:grid-cols-2">
           <GlassCard>
-            <div className="mb-4 flex items-center gap-2.5 border-b border-[#F1F5F9] pb-3">
-              <Sliders className="h-5 w-5 text-[#7C3AED]" />
+            <div className="mb-4 flex items-center gap-2.5 border-b border-[#EDE3D5]/10 pb-3">
+              <Sliders className="h-5 w-5 text-[#D2AA77]" />
               <div>
-                <h3 className="text-base font-bold text-[#0F172A]">
-                  Account Preferences
+                <h3 className="text-base font-bold text-[#EDE3D5]">
+                  Display &amp; Scanner Preferences
                 </h3>
-                <p className="text-xs text-[#64748B]">
-                  Scanner defaults and table layout behavior
+                <p className="text-xs text-[#C8B9A6]">
+                  Default text language and history table layout
                 </p>
               </div>
             </div>
@@ -341,9 +343,9 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                 <div>
                   <label
                     htmlFor="pref-lang"
-                    className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                    className="mb-1 block text-xs font-semibold text-[#EDE3D5]"
                   >
-                    Default Text Scan Language
+                    Default Scan Language
                   </label>
                   <select
                     id="pref-lang"
@@ -357,7 +359,7 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                         },
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A]"
+                    className="h-10 w-full rounded-xl border border-[#EDE3D5]/16 bg-[#151311] px-3 text-xs font-semibold text-[#EDE3D5]"
                   >
                     <option value="Auto Detect">Auto Detect</option>
                     <option value="English">English</option>
@@ -369,7 +371,7 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                 <div>
                   <label
                     htmlFor="pref-days"
-                    className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                    className="mb-1 block text-xs font-semibold text-[#EDE3D5]"
                   >
                     Auto-Archive Days (7–365)
                   </label>
@@ -388,22 +390,10 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                         },
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-[#E2E8F0] px-3 text-sm text-[#0F172A]"
+                    className="h-10 w-full rounded-xl border border-[#EDE3D5]/16 bg-[#151311] px-3 text-sm text-[#EDE3D5]"
                   />
                 </div>
               </div>
-
-              <SettingToggle
-                label="Strict Mode Alerts"
-                description="Highlight borderline Needs Review findings prominently"
-                checked={draft.preferences.strictModeAlerts}
-                onChange={(v) =>
-                  setDraft({
-                    ...draft,
-                    preferences: { ...draft.preferences, strictModeAlerts: v },
-                  })
-                }
-              />
 
               <SettingToggle
                 label="Compact History Tables"
@@ -420,22 +410,22 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
           </GlassCard>
 
           <GlassCard>
-            <div className="mb-4 flex items-center gap-2.5 border-b border-[#F1F5F9] pb-3">
-              <Bell className="h-5 w-5 text-[#0891B2]" />
+            <div className="mb-4 flex items-center gap-2.5 border-b border-[#EDE3D5]/10 pb-3">
+              <Bell className="h-5 w-5 text-[#D2AA77]" />
               <div>
-                <h3 className="text-base font-bold text-[#0F172A]">
+                <h3 className="text-base font-bold text-[#EDE3D5]">
                   Notification Preferences
                 </h3>
-                <p className="text-xs text-[#64748B]">
-                  Choose which moderation events trigger alerts
+                <p className="text-xs text-[#C8B9A6]">
+                  Choose which moderation outcomes trigger alerts
                 </p>
               </div>
             </div>
 
             <div className="space-y-3">
               <SettingToggle
-                label="Blocked Content Alerts"
-                description="Notify when automated policy rules block content"
+                label="Blocked &amp; Repaired Alerts"
+                description="Notify when content is blocked or video repair finishes"
                 checked={draft.notifications.blockedContentEmail}
                 onChange={(v) =>
                   setDraft({
@@ -448,8 +438,8 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                 }
               />
               <SettingToggle
-                label="Needs Review Queue Digest"
-                description="Summarize pending items awaiting human verification"
+                label="Review Activity Digest"
+                description="Receive summary updates for flagged submissions"
                 checked={draft.notifications.needsReviewDigest}
                 onChange={(v) =>
                   setDraft({
@@ -461,35 +451,21 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                   })
                 }
               />
-              <SettingToggle
-                label="Policy Change Alerts"
-                description="Record alerts whenever moderation thresholds change"
-                checked={draft.notifications.policyChangeAlerts}
-                onChange={(v) =>
-                  setDraft({
-                    ...draft,
-                    notifications: {
-                      ...draft.notifications,
-                      policyChangeAlerts: v,
-                    },
-                  })
-                }
-              />
             </div>
           </GlassCard>
         </div>
 
-        {/* 4. Security Settings & 5. Password Management */}
+        {/* 4. Security & Password Management */}
         <div className="grid gap-6 lg:grid-cols-2">
           <GlassCard>
-            <div className="mb-4 flex items-center gap-2.5 border-b border-[#F1F5F9] pb-3">
-              <Lock className="h-5 w-5 text-[#16A34A]" />
+            <div className="mb-4 flex items-center gap-2.5 border-b border-[#EDE3D5]/10 pb-3">
+              <Lock className="h-5 w-5 text-emerald-400" />
               <div>
-                <h3 className="text-base font-bold text-[#0F172A]">
-                  Security Settings
+                <h3 className="text-base font-bold text-[#EDE3D5]">
+                  Session Security
                 </h3>
-                <p className="text-xs text-[#64748B]">
-                  Access governance &amp; session policy preferences
+                <p className="text-xs text-[#C8B9A6]">
+                  Account protection &amp; session idle timeout
                 </p>
               </div>
             </div>
@@ -497,7 +473,7 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
             <div className="space-y-3">
               <SettingToggle
                 label="Require Multi-Factor Auth (MFA)"
-                description="Enforce 2FA when Supabase Auth is connected"
+                description="Add an extra verification step on account sign in"
                 checked={draft.security.twoFactorRequired}
                 onChange={(v) =>
                   setDraft({
@@ -506,21 +482,10 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                   })
                 }
               />
-              <SettingToggle
-                label="Audit Logging"
-                description="Log policy edits and report exports to audit stream"
-                checked={draft.security.auditLoggingEnabled}
-                onChange={(v) =>
-                  setDraft({
-                    ...draft,
-                    security: { ...draft.security, auditLoggingEnabled: v },
-                  })
-                }
-              />
               <div>
                 <label
                   htmlFor="sec-timeout"
-                  className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                  className="mb-1 block text-xs font-semibold text-[#EDE3D5]"
                 >
                   Session Timeout (minutes)
                 </label>
@@ -536,7 +501,7 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                       },
                     })
                   }
-                  className="h-10 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A]"
+                  className="h-10 w-full rounded-xl border border-[#EDE3D5]/16 bg-[#151311] px-3 text-xs font-semibold text-[#EDE3D5]"
                 >
                   <option value={30}>30 minutes</option>
                   <option value={60}>60 minutes</option>
@@ -548,20 +513,20 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
           </GlassCard>
 
           <GlassCard>
-            <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#F1F5F9] pb-3">
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#EDE3D5]/10 pb-3">
               <div className="flex items-center gap-2.5">
-                <KeyRound className="h-5 w-5 text-[#2563EB]" />
+                <KeyRound className="h-5 w-5 text-[#D2AA77]" />
                 <div>
-                  <h3 className="text-base font-bold text-[#0F172A]">
+                  <h3 className="text-base font-bold text-[#EDE3D5]">
                     Password Management
                   </h3>
-                  <p className="text-xs text-[#64748B]">
-                    Prepared for Supabase Auth password updates
+                  <p className="text-xs text-[#C8B9A6]">
+                    Update your account password securely
                   </p>
                 </div>
               </div>
               <StatusBadge
-                status={authStatus.configured ? 'CONNECTED' : 'NOT CONNECTED'}
+                status={isAuthenticated ? 'CONNECTED' : 'NOT CONNECTED'}
                 size="sm"
               />
             </div>
@@ -571,8 +536,8 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                 <div
                   className={`rounded-xl border p-3 text-xs ${
                     passwordBanner.ok
-                      ? 'border-[#16A34A]/30 bg-[#16A34A]/8 text-[#166534]'
-                      : 'border-[#DC2626]/25 bg-[#DC2626]/8 text-[#991B1B]'
+                      ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-300'
+                      : 'border-red-500/30 bg-red-500/12 text-red-300'
                   }`}
                 >
                   {passwordBanner.text}
@@ -613,26 +578,23 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
           </GlassCard>
         </div>
 
-        {/* 6. Data Management */}
+        {/* 5. Workspace Preferences Data */}
         <GlassCard>
-          <div className="mb-4 flex items-center gap-2.5 border-b border-[#F1F5F9] pb-3">
-            <Database className="h-5 w-5 text-[#7C3AED]" />
+          <div className="mb-4 flex items-center gap-2.5 border-b border-[#EDE3D5]/10 pb-3">
+            <Database className="h-5 w-5 text-[#D2AA77]" />
             <div>
-              <h3 className="text-base font-bold text-[#0F172A]">
-                Data Management
+              <h3 className="text-base font-bold text-[#EDE3D5]">
+                Workspace Preferences Data
               </h3>
-              <p className="text-xs text-[#64748B]">
-                Export workspace configuration or reset local browser preview
-                storage
+              <p className="text-xs text-[#C8B9A6]">
+                Export your preferences JSON or restore default display options
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <p className="max-w-xl text-xs leading-relaxed text-[#64748B]">
-              Local UI policy and profile drafts are stored in browser{' '}
-              <code className="font-mono">localStorage</code> until connected to
-              your Supabase PostgreSQL tables.
+            <p className="max-w-xl text-xs leading-relaxed text-[#C8B9A6]">
+              Manage your saved display preferences and notification options safely.
             </p>
             <div className="flex flex-wrap gap-2.5">
               <AnimatedButton
@@ -649,7 +611,7 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                 leftIcon={<Trash2 className="h-4 w-4" />}
                 onClick={() => setClearModalOpen(true)}
               >
-                Reset Local Preview Data
+                Reset Preferences
               </AnimatedButton>
             </div>
           </div>
@@ -659,8 +621,8 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
         <Modal
           open={saveModalOpen}
           onClose={() => setSaveModalOpen(false)}
-          title="Save Workspace Settings?"
-          description="Persist profile, notification, and security preferences locally."
+          title="Save Account Settings?"
+          description="Save updated profile details and display preferences."
           footer={
             <>
               <AnimatedButton
@@ -676,20 +638,19 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
             </>
           }
         >
-          <p className="text-sm text-[#475569]">
-            Changes for{' '}
-            <strong className="text-[#0F172A]">{draft.profile.fullName}</strong>{' '}
-            will be saved to browser preview state and prepared for Supabase
-            synchronization.
+          <p className="text-sm text-[#C8B9A6]">
+            Profile and preference changes for{' '}
+            <strong className="text-[#EDE3D5]">{draft.profile.fullName}</strong>{' '}
+            will be saved to your workspace account.
           </p>
         </Modal>
 
-        {/* Clear Local Data Modal */}
+        {/* Reset Preferences Modal */}
         <Modal
           open={clearModalOpen}
           onClose={() => setClearModalOpen(false)}
-          title="Reset Local Preview Data?"
-          description="This clears locally stored policy edits and settings preferences."
+          title="Reset Display Preferences?"
+          description="Restore default display and notification preferences."
           footer={
             <>
               <AnimatedButton
@@ -704,16 +665,16 @@ export function SettingsPage({ focusSection = 'all' }: SettingsPageProps) {
                 size="sm"
                 onClick={handleClearData}
               >
-                Clear &amp; Reset
+                Reset Defaults
               </AnimatedButton>
             </>
           }
         >
-          <p className="text-sm text-[#475569]">
-            All customized local UI settings and moderation policy drafts will
-            revert to initial defaults.
+          <p className="text-sm text-[#C8B9A6]">
+            Your display and notification settings will revert to initial defaults.
           </p>
         </Modal>
+        </div>
       </PageTransition>
     </DashboardLayout>
   );

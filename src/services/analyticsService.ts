@@ -1,10 +1,17 @@
 import type { ModerationRecord } from '../types';
-import {
-  DEMO_CATEGORY_BREAKDOWN,
-  DEMO_DAILY_ACTIVITY,
-  DEMO_MONTHLY_TRENDS,
-  type TimeSeriesPoint,
-} from './demoFixtures';
+
+export interface TimeSeriesPoint {
+  label: string;
+  approved: number;
+  blocked: number;
+  needsReview: number;
+  total: number;
+}
+
+export interface CategoryBreakdownItem {
+  category: string;
+  count: number;
+}
 
 export interface DashboardStats {
   totalScanned: number;
@@ -24,8 +31,7 @@ export interface ContentTypeDistributionItem {
 }
 
 export function computeDashboardStats(
-  records: ModerationRecord[],
-  useDemoSummaryTotals: boolean
+  records: ModerationRecord[]
 ): DashboardStats {
   if (records.length === 0) {
     return {
@@ -37,26 +43,6 @@ export function computeDashboardStats(
       approvalRate: 0,
       blockRate: 0,
       reviewRate: 0,
-    };
-  }
-
-  if (useDemoSummaryTotals) {
-    const approvedCount = DEMO_DAILY_ACTIVITY.reduce((a, b) => a + b.approved, 0);
-    const blockedCount = DEMO_DAILY_ACTIVITY.reduce((a, b) => a + b.blocked, 0);
-    const needsReviewCount = DEMO_DAILY_ACTIVITY.reduce(
-      (a, b) => a + b.needsReview,
-      0
-    );
-    const totalScanned = approvedCount + blockedCount + needsReviewCount;
-    return {
-      totalScanned,
-      approvedCount,
-      blockedCount,
-      needsReviewCount,
-      failedCount: records.filter((r) => r.decision === 'FAILED').length,
-      approvalRate: Number(((approvedCount / totalScanned) * 100).toFixed(1)),
-      blockRate: Number(((blockedCount / totalScanned) * 100).toFixed(1)),
-      reviewRate: Number(((needsReviewCount / totalScanned) * 100).toFixed(1)),
     };
   }
 
@@ -81,18 +67,8 @@ export function computeDashboardStats(
 }
 
 export function getContentTypeDistribution(
-  useDemoData: boolean,
   liveRecords: ModerationRecord[] = []
 ): ContentTypeDistributionItem[] {
-  if (useDemoData) {
-    return [
-      { name: 'Images', value: 520, color: '#2563EB' },
-      { name: 'Text', value: 465, color: '#7C3AED' },
-      { name: 'Video', value: 274, color: '#06B6D4' },
-      { name: 'Audio', value: 165, color: '#16A34A' },
-    ];
-  }
-
   if (liveRecords.length === 0) return [];
 
   const counts = {
@@ -103,37 +79,50 @@ export function getContentTypeDistribution(
   };
 
   return [
-    { name: 'Images', value: counts.image, color: '#2563EB' },
-    { name: 'Text', value: counts.text, color: '#7C3AED' },
-    { name: 'Video', value: counts.video, color: '#06B6D4' },
-    { name: 'Audio', value: counts.audio, color: '#16A34A' },
+    { name: 'Images', value: counts.image, color: '#D2AA77' },
+    { name: 'Text', value: counts.text, color: '#EDE3D5' },
+    { name: 'Video', value: counts.video, color: '#4ADE80' },
+    { name: 'Audio', value: counts.audio, color: '#E09153' },
   ].filter((item) => item.value > 0);
 }
 
 export function getActivitySeries(
-  useDemoData: boolean,
   range: '7d' | '30d' | '6m',
   liveRecords: ModerationRecord[] = []
 ): TimeSeriesPoint[] {
-  if (useDemoData) {
-    if (range === '6m') return DEMO_MONTHLY_TRENDS;
-    if (range === '30d') return DEMO_MONTHLY_TRENDS.slice(-4);
-    return DEMO_DAILY_ACTIVITY;
-  }
-
   if (liveRecords.length === 0) return [];
 
-  const byDay = new Map<string, TimeSeriesPoint>();
-  for (const rec of liveRecords) {
+  const now = Date.now();
+  const cutoffMs =
+    range === '7d'
+      ? 7 * 86_400_000
+      : range === '30d'
+        ? 30 * 86_400_000
+        : 180 * 86_400_000;
+
+  const filtered = liveRecords.filter((rec) => {
+    const t = Date.parse(rec.uploadDate);
+    return Number.isNaN(t) || now - t <= cutoffMs;
+  });
+
+  const source = filtered.length > 0 ? filtered : liveRecords;
+  const byBucket = new Map<string, TimeSeriesPoint>();
+
+  for (const rec of source) {
     const d = new Date(rec.uploadDate);
     const label = Number.isNaN(d.getTime())
       ? 'Unknown'
-      : new Intl.DateTimeFormat('en-US', {
-          month: 'short',
-          day: 'numeric',
-        }).format(d);
+      : range === '6m'
+        ? new Intl.DateTimeFormat('en-US', {
+            month: 'short',
+            year: '2-digit',
+          }).format(d)
+        : new Intl.DateTimeFormat('en-US', {
+            month: 'short',
+            day: 'numeric',
+          }).format(d);
 
-    const existing = byDay.get(label) ?? {
+    const existing = byBucket.get(label) ?? {
       label,
       approved: 0,
       blocked: 0,
@@ -145,17 +134,15 @@ export function getActivitySeries(
     else if (rec.decision === 'BLOCKED') existing.blocked += 1;
     else if (rec.decision === 'NEEDS REVIEW') existing.needsReview += 1;
     existing.total += 1;
-    byDay.set(label, existing);
+    byBucket.set(label, existing);
   }
 
-  return Array.from(byDay.values()).reverse();
+  return Array.from(byBucket.values()).reverse();
 }
 
 export function getViolationCategories(
-  useDemoData: boolean,
   liveRecords: ModerationRecord[] = []
-) {
-  if (useDemoData) return DEMO_CATEGORY_BREAKDOWN;
+): CategoryBreakdownItem[] {
   if (liveRecords.length === 0) return [];
 
   const counts = new Map<string, number>();

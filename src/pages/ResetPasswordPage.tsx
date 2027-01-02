@@ -5,12 +5,14 @@ import { AnimatedButton } from '../components/AnimatedButton';
 import { PageTransition } from '../components/PageTransition';
 import { PasswordField } from '../components/PasswordField';
 import { useAppContext } from '../hooks/useAppContext';
+import { useAuth } from '../hooks/useAuth';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { resetPasswordWithToken } from '../services/authService';
 import { evaluatePasswordStrength } from '../utils/formatters';
 
 export function ResetPasswordPage() {
   const { addToast } = useAppContext();
+  const { session, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -59,22 +61,28 @@ export function ResetPasswordPage() {
     <PageTransition>
       <AuthLayout
         title="Reset your password"
-        subtitle="Set a strong new password after following your Supabase recovery link."
+        subtitle="Set a strong new password after following your recovery link."
       >
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          {!authLoading && !session && !banner && (
+            <div className="rounded-xl border border-[#D2AA77]/30 bg-[#D2AA77]/10 p-3 text-xs leading-relaxed text-[#E6C79C]">
+              Open this page directly from your password recovery email link so your
+              temporary recovery session activates automatically.
+            </div>
+          )}
           {banner && (
             <div
               role="alert"
               className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-xs leading-relaxed ${
                 banner.type === 'success'
-                  ? 'border-[#16A34A]/30 bg-[#16A34A]/8 text-[#166534]'
-                  : 'border-[#DC2626]/25 bg-[#DC2626]/8 text-[#991B1B]'
+                  ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-300'
+                  : 'border-red-500/30 bg-red-500/12 text-red-300'
               }`}
             >
               {banner.type === 'success' ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#16A34A]" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
               ) : (
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
               )}
               <span>{banner.text}</span>
             </div>
@@ -106,11 +114,11 @@ export function ResetPasswordPage() {
           </AnimatedButton>
         </form>
 
-        <p className="mt-6 text-center text-xs text-[#64748B]">
+        <p className="mt-6 text-center text-xs text-[#C8B9A6]">
           Return to{' '}
           <Link
             to="/login"
-            className="font-semibold text-[#2563EB] hover:underline"
+            className="font-semibold text-[#D2AA77] hover:underline"
           >
             Sign In
           </Link>

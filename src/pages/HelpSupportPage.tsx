@@ -1,62 +1,53 @@
 import {
-  BookOpen,
-  Code2,
-  Database,
+  CheckCircle2,
   HelpCircle,
+  History,
   RefreshCw,
   ScanSearch,
-  ShieldCheck,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatedButton } from '../components/AnimatedButton';
 import { GlassCard } from '../components/GlassCard';
 import { PageTransition } from '../components/PageTransition';
 import { SearchBar } from '../components/SearchBar';
 import { StatusBadge } from '../components/StatusBadge';
+import { StudioHeroScene } from '../components/StudioHeroScene';
+import { useAppContext } from '../hooks/useAppContext';
+import { useAuth } from '../hooks/useAuth';
 import { DashboardLayout } from '../layouts/DashboardLayout';
-import {
-  checkSupabaseConnection,
-  type SupabaseHealthResult,
-} from '../lib/supabaseClient';
-import { getAuthConfigStatus } from '../services/authService';
 
 const SUPPORT_TOPICS = [
   {
-    title: 'How do I initialize Supabase tables & private Storage buckets?',
-    body: 'Open Supabase Dashboard -> SQL Editor and run supabase/migrations/001_contentguard_schema.sql first, then run supabase/migrations/002_storage_buckets.sql.',
+    title: 'How do I scan an image, video, audio file, or text?',
+    body: 'Open Content Scanner from the sidebar, choose the format tab, attach or paste your content, and run the scan. Your verdict and any repaired video appear automatically in Moderation History and Report view.',
   },
   {
-    title: 'How are private media uploads secured?',
-    body: 'All media uploads go to private buckets (uploaded-images, original-media, processed-audio, extracted-frames) scoped by <auth.uid()>/<upload_id>/<filename> and accessed only via short-lived signed URLs.',
+    title: 'What do APPROVED, BLOCKED, and REPAIRED verdicts mean?',
+    body: 'APPROVED means no unsafe frames, speech, or text were detected. BLOCKED means a safety violation was flagged. For eligible videos, automated AI Repair generates a cleaned MP4 blurring or muting only unsafe seconds.',
   },
   {
-    title: 'How does ContentGuard AI call n8n without exposing webhook secrets?',
-    body: 'The authenticated React client invokes the `start-moderation` Supabase Edge Function (`supabase/functions/start-moderation/index.ts`) with JWT verification enabled. The Edge Function verifies `content_uploads` ownership and calls `N8N_WEBHOOK_URL` server-side with `X-Webhook-Secret`.',
+    title: 'Why are some blocked videos marked Not Repairable?',
+    body: 'If nearly the entire video contains unsafe imagery or abusive language from start to finish, automatic repair is skipped and the full video stays blocked for safety compliance.',
   },
   {
-    title: 'Which languages are supported for Text Moderation?',
-    body: 'Text Moderation supports Auto Detect, English, Hindi, and Hinglish selection alongside character limit validation.',
+    title: 'Which languages are supported for Audio & Text analysis?',
+    body: 'Audio and Text checks support Automatic Detection, English, Hindi, and Hinglish across speech transcription and text inspection.',
   },
 ];
 
 export function HelpSupportPage() {
   const [query, setQuery] = useState('');
-  const [health, setHealth] = useState<SupabaseHealthResult | null>(null);
-  const [checking, setChecking] = useState(false);
   const navigate = useNavigate();
-  const authStatus = getAuthConfigStatus();
+  const { user } = useAuth();
+  const { schemaReady, refreshRecords } = useAppContext();
+  const [refreshing, setRefreshing] = useState(false);
 
-  const runHealthCheck = async () => {
-    setChecking(true);
-    const res = await checkSupabaseConnection();
-    setHealth(res);
-    setChecking(false);
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await refreshRecords();
+    setRefreshing(false);
   };
-
-  useEffect(() => {
-    void runHealthCheck();
-  }, []);
 
   const filteredTopics = SUPPORT_TOPICS.filter(
     (t) =>
@@ -66,140 +57,88 @@ export function HelpSupportPage() {
 
   return (
     <DashboardLayout>
-      <PageTransition className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-extrabold text-[#0F172A] sm:text-2xl">
-              Help, Setup &amp; Diagnostics
-            </h2>
-            <p className="mt-1 text-sm text-[#64748B]">
-              Live Supabase Auth, PostgreSQL schema, private Storage bucket
-              diagnostics, and Edge Function setup guide.
-            </p>
-          </div>
-          <AnimatedButton
-            variant="outline"
-            size="sm"
-            loading={checking}
-            leftIcon={<RefreshCw className="h-4 w-4" />}
-            onClick={runHealthCheck}
-          >
-            Re-check Supabase Status
-          </AnimatedButton>
-        </div>
+      <PageTransition>
+        <StudioHeroScene
+          photoSrc="/photos/repair-studio.jpg"
+          sceneWord="GUIDE"
+          eyebrow="Studio Reference"
+          title="Help & User Guide"
+          subtitle="Quick guidance on scanning content, reading moderation verdicts, and previewing or downloading repaired videos."
+          iconSrc="/photos/icon-repair.png"
+          compact
+          actions={
+            <AnimatedButton
+              variant="outline"
+              size="sm"
+              loading={refreshing}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+              onClick={handleRefresh}
+            >
+              Refresh Workspace
+            </AnimatedButton>
+          }
+        />
 
-        {/* Live Environment Readiness Diagnostics */}
+        <div className="mx-auto max-w-7xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
+
+        {/* Clean Workspace Status Overview */}
         <div className="grid gap-4 md:grid-cols-3">
           <GlassCard padding="sm">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#0F172A]">
-                Supabase Auth
+              <span className="text-xs font-bold text-[#EDE3D5]">
+                Account Access
               </span>
-              <StatusBadge
-                status={
-                  authStatus.configured && (health?.authHealthy ?? true)
-                    ? 'CONNECTED'
-                    : 'NOT CONNECTED'
-                }
-              />
+              <StatusBadge status={user ? 'CONNECTED' : 'PREVIEW MODE'} />
             </div>
-            <p className="mt-2 text-xs text-[#64748B]">
-              {authStatus.configured
-                ? 'Configured with VITE_SUPABASE_URL & publishable key.'
-                : `Missing: ${authStatus.missingEnvVars.join(', ')}`}
+            <p className="mt-2 text-xs text-[#C8B9A6]">
+              {user
+                ? `Signed in privately as ${user.email}.`
+                : 'Sign in to access your private uploads and history.'}
             </p>
           </GlassCard>
 
           <GlassCard padding="sm">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#0F172A]">
-                PostgreSQL Tables
+              <span className="text-xs font-bold text-[#EDE3D5]">
+                Analysis Pipeline
               </span>
               <StatusBadge
-                status={health?.tablesReady ? 'CONNECTED' : 'NOT CONNECTED'}
+                status={schemaReady ? 'CONNECTED' : 'NOT CONNECTED'}
               />
             </div>
-            <p className="mt-2 text-xs text-[#64748B]">
-              {health?.tablesReady
-                ? 'profiles, content_uploads, moderation_results, findings, and rules detected.'
-                : 'Run supabase/migrations/001_contentguard_schema.sql in Supabase SQL Editor.'}
+            <p className="mt-2 text-xs text-[#C8B9A6]">
+              {schemaReady
+                ? 'Visual, audio, and text safety checks are ready.'
+                : 'Workspace connection initializing.'}
             </p>
           </GlassCard>
 
           <GlassCard padding="sm">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#0F172A]">
-                Private Storage Buckets
+              <span className="text-xs font-bold text-[#EDE3D5]">
+                Video Repair Output
               </span>
-              <StatusBadge
-                status={health?.storageReady ? 'CONNECTED' : 'NOT CONNECTED'}
-              />
+              <StatusBadge status="APPROVED" />
             </div>
-            <p className="mt-2 text-xs text-[#64748B]">
-              {health?.storageReady
-                ? 'All 4 private buckets (original-media, uploaded-images, processed-audio, extracted-frames) verified.'
-                : 'Run supabase/migrations/002_storage_buckets.sql in Supabase SQL Editor.'}
+            <p className="mt-2 text-xs text-[#C8B9A6]">
+              Eligible blocked videos receive private MP4 preview and download links.
             </p>
           </GlassCard>
         </div>
-
-        {/* Manual Setup Steps Checklist */}
-        <GlassCard>
-          <div className="flex items-center gap-2">
-            <Database className="h-5 w-5 text-[#2563EB]" />
-            <h3 className="text-base font-bold text-[#0F172A]">
-              Supabase Setup Checklist (SQL Editor &amp; Edge Functions)
-            </h3>
-          </div>
-          <ol className="mt-4 space-y-2.5 text-xs leading-relaxed text-[#475569]">
-            <li className="rounded-xl bg-[#F8FAFC] p-3">
-              <strong className="text-[#0F172A]">1. Run SQL Schema:</strong>{' '}
-              Open Supabase Dashboard &rarr; SQL Editor &rarr; paste and run{' '}
-              <code className="font-mono">
-                supabase/migrations/001_contentguard_schema.sql
-              </code>
-              .
-            </li>
-            <li className="rounded-xl bg-[#F8FAFC] p-3">
-              <strong className="text-[#0F172A]">
-                2. Create Private Storage Buckets &amp; RLS:
-              </strong>{' '}
-              Run{' '}
-              <code className="font-mono">
-                supabase/migrations/002_storage_buckets.sql
-              </code>{' '}
-              in SQL Editor.
-            </li>
-            <li className="rounded-xl bg-[#F8FAFC] p-3">
-              <strong className="text-[#0F172A]">
-                3. Deploy `start-moderation` Edge Function:
-              </strong>{' '}
-              Deploy{' '}
-              <code className="font-mono">
-                supabase/functions/start-moderation/index.ts
-              </code>{' '}
-              with JWT verification enabled using{' '}
-              <code className="font-mono">
-                npx supabase functions deploy start-moderation --project-ref fbznrxgovgznwhlxlfgj
-              </code>
-              .
-            </li>
-          </ol>
-        </GlassCard>
 
         {/* Searchable Knowledge Base */}
         <GlassCard>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <HelpCircle className="h-5 w-5 text-[#2563EB]" />
-              <h3 className="text-base font-bold text-[#0F172A]">
+              <HelpCircle className="h-5 w-5 text-[#D2AA77]" />
+              <h3 className="text-base font-bold text-[#EDE3D5]">
                 Frequently Asked Questions
               </h3>
             </div>
             <SearchBar
               value={query}
               onChange={setQuery}
-              placeholder="Filter support topics..."
+              placeholder="Filter help topics..."
               className="w-full sm:w-64"
             />
           </div>
@@ -208,12 +147,13 @@ export function HelpSupportPage() {
             {filteredTopics.map((topic) => (
               <div
                 key={topic.title}
-                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4"
+                className="rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-4"
               >
-                <h4 className="text-sm font-bold text-[#0F172A]">
-                  {topic.title}
+                <h4 className="flex items-start gap-2 text-sm font-bold text-[#EDE3D5]">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#D2AA77]" />
+                  <span>{topic.title}</span>
                 </h4>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
+                <p className="mt-1.5 text-xs leading-relaxed text-[#C8B9A6]">
                   {topic.body}
                 </p>
               </div>
@@ -223,35 +163,22 @@ export function HelpSupportPage() {
 
         {/* Quick Navigation */}
         <GlassCard className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563EB]/10 text-[#2563EB]">
-              <BookOpen className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-[#0F172A]">
-                Ready to test uploads or review API contracts?
-              </p>
-              <p className="text-xs text-[#64748B]">
-                Jump directly to API Integration or the Content Scanner console.
-              </p>
-            </div>
+          <div>
+            <p className="text-sm font-bold text-[#EDE3D5]">
+              Ready to check media or inspect past results?
+            </p>
+            <p className="text-xs text-[#C8B9A6]">
+              Jump directly to the Content Scanner or browse your Moderation History.
+            </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
             <AnimatedButton
               variant="outline"
               size="sm"
-              leftIcon={<Code2 className="h-4 w-4" />}
-              onClick={() => navigate('/app/api')}
+              leftIcon={<History className="h-4 w-4" />}
+              onClick={() => navigate('/app/history')}
             >
-              API Integration
-            </AnimatedButton>
-            <AnimatedButton
-              variant="outline"
-              size="sm"
-              leftIcon={<ShieldCheck className="h-4 w-4" />}
-              onClick={() => navigate('/app/policies')}
-            >
-              Policies
+              Moderation History
             </AnimatedButton>
             <AnimatedButton
               size="sm"
@@ -262,6 +189,7 @@ export function HelpSupportPage() {
             </AnimatedButton>
           </div>
         </GlassCard>
+        </div>
       </PageTransition>
     </DashboardLayout>
   );

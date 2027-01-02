@@ -30,13 +30,13 @@ export function PasswordField({
     <div>
       <label
         htmlFor={id}
-        className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
+        className="mb-1.5 block text-xs font-semibold text-[#EDE3D5]"
       >
         {label}
       </label>
       <div className="relative">
         <Lock
-          className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+          className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#C8B9A6]"
           aria-hidden="true"
         />
         <input
@@ -46,17 +46,17 @@ export function PasswordField({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoComplete={autoComplete}
-          className={`h-11 w-full rounded-xl border bg-white pr-11 pl-10 text-sm text-[#0F172A] placeholder:text-[#94A3B8] transition-all focus:ring-3 focus:outline-none ${
+          className={`h-11 w-full rounded-xl border bg-[#151311] pr-11 pl-10 text-sm text-[#EDE3D5] placeholder:text-[#9C8E7D] transition-all focus:ring-2 focus:outline-none ${
             error
-              ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/15'
-              : 'border-[#E2E8F0] focus:border-[#2563EB] focus:ring-[#2563EB]/15'
+              ? 'border-red-500/60 focus:border-red-400 focus:ring-red-500/20'
+              : 'border-[#EDE3D5]/16 focus:border-[#D2AA77] focus:ring-[#D2AA77]/20'
           }`}
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? 'Hide password' : 'Show password'}
-          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1.5 text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1.5 text-[#C8B9A6] transition-colors hover:bg-[#272320] hover:text-[#EDE3D5]"
         >
           {visible ? (
             <EyeOff className="h-4 w-4" />
@@ -67,20 +67,20 @@ export function PasswordField({
       </div>
 
       {error && (
-        <p className="mt-1.5 text-xs font-medium text-[#DC2626]">{error}</p>
+        <p className="mt-1.5 text-xs font-medium text-red-400">{error}</p>
       )}
 
       {showStrength && value.length > 0 && (
-        <div className="mt-2.5 space-y-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+        <div className="mt-2.5 space-y-2 rounded-xl border border-[#EDE3D5]/12 bg-[#171513] p-3">
           <div className="flex items-center justify-between text-[11px] font-semibold">
-            <span className="text-[#64748B]">Password strength</span>
+            <span className="text-[#C8B9A6]">Password strength</span>
             <span
               className={
                 strength.score >= 3
-                  ? 'text-[#16A34A]'
+                  ? 'text-emerald-400'
                   : strength.score === 2
-                    ? 'text-[#D97706]'
-                    : 'text-[#DC2626]'
+                    ? 'text-[#D2AA77]'
+                    : 'text-red-400'
               }
             >
               {strength.label}
@@ -91,12 +91,12 @@ export function PasswordField({
               <div
                 key={level}
                 className={`h-1.5 rounded-full transition-colors ${
-                  strength.score >= level ? strength.colorClass : 'bg-[#E2E8F0]'
+                  strength.score >= level ? strength.colorClass : 'bg-[#2B2621]'
                 }`}
               />
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-1 text-[11px] text-[#64748B]">
+          <div className="grid grid-cols-2 gap-1 text-[11px] text-[#C8B9A6]">
             {[
               { ok: strength.checks.minLength, text: '8+ characters' },
               { ok: strength.checks.hasUpper, text: 'Uppercase letter' },
@@ -106,7 +106,7 @@ export function PasswordField({
               <span
                 key={item.text}
                 className={`inline-flex items-center gap-1 ${
-                  item.ok ? 'font-medium text-[#16A34A]' : ''
+                  item.ok ? 'font-medium text-emerald-400' : ''
                 }`}
               >
                 <Check className="h-3 w-3" />

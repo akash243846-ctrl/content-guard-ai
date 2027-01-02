@@ -1,27 +1,39 @@
-import { Calendar, Eye, FilterX, RefreshCw } from 'lucide-react';
+import { Calendar, Eye, FilterX, RefreshCw, Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatedButton } from '../components/AnimatedButton';
+import { ContentRepairPlanCard } from '../components/ContentRepairPlanCard';
+import { CrossModalInlineBadge, CrossModalReportCard } from '../components/CrossModalReportCard';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { GlassCard } from '../components/GlassCard';
+import { Modal } from '../components/Modal';
 import { PageTransition } from '../components/PageTransition';
 import { SearchBar } from '../components/SearchBar';
 import { StatusBadge } from '../components/StatusBadge';
+import { StudioHeroScene } from '../components/StudioHeroScene';
+import { VideoModalityInlineBadges } from '../components/VideoModalitySummary';
 import { useAppContext } from '../hooks/useAppContext';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import type { ModerationRecord } from '../types';
 import { formatDateTime } from '../utils/formatters';
 
 export function ModerationHistoryPage() {
-  const { records, loadingRecords, showDemoData, settings, refreshRecords } =
-    useAppContext();
+  const {
+    records,
+    loadingRecords,
+    repairPlanError,
+    settings,
+    refreshRecords,
+  } = useAppContext();
   const navigate = useNavigate();
 
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('all');
+  const [repairModalRecord, setRepairModalRecord] =
+    useState<ModerationRecord | null>(null);
 
   const filteredRecords = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -83,10 +95,7 @@ export function ModerationHistoryPage() {
       sortable: true,
       sortValue: (r) => r.contentName,
       render: (r) => (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-[#0F172A]">{r.contentName}</span>
-          {r.isDemoData && <StatusBadge status="DEMO DATA" size="sm" />}
-        </div>
+        <span className="font-semibold text-[#EDE3D5]">{r.contentName}</span>
       ),
     },
     {
@@ -95,7 +104,7 @@ export function ModerationHistoryPage() {
       sortable: true,
       sortValue: (r) => r.contentType,
       render: (r) => (
-        <span className="rounded-lg bg-[#F1F5F9] px-2.5 py-1 text-xs font-semibold capitalize text-[#475569]">
+        <span className="rounded-lg border border-[#EDE3D5]/12 bg-[#26221D] px-2.5 py-1 text-xs font-semibold capitalize text-[#D6C7B3]">
           {r.contentType}
         </span>
       ),
@@ -106,7 +115,7 @@ export function ModerationHistoryPage() {
       sortable: true,
       sortValue: (r) => r.uploadDate,
       render: (r) => (
-        <span className="text-xs text-[#64748B]">
+        <span className="text-xs text-[#C8B9A6]">
           {formatDateTime(r.uploadDate)}
         </span>
       ),
@@ -116,17 +125,23 @@ export function ModerationHistoryPage() {
       header: 'Moderation Status',
       sortable: true,
       sortValue: (r) => r.decision,
-      render: (r) => <StatusBadge status={r.decision} />,
+      render: (r) => (
+        <div>
+          <StatusBadge status={r.decision} />
+          <VideoModalityInlineBadges record={r} showSummaryNote />
+          <CrossModalInlineBadge report={r.crossModalReport} />
+        </div>
+      ),
     },
     {
       key: 'primaryCategory',
-      header: 'Violation Category',
+      header: 'Detected Finding',
       sortable: true,
       sortValue: (r) => r.primaryCategory,
       render: (r) => (
         <span
           className={`text-xs font-medium ${
-            r.primaryCategory === 'None' ? 'text-[#64748B]' : 'text-[#0F172A]'
+            r.primaryCategory === 'None' ? 'text-[#A79986]' : 'text-[#EDE3D5]'
           }`}
         >
           {r.primaryCategory === 'None' ? 'None detected' : r.primaryCategory}
@@ -137,51 +152,70 @@ export function ModerationHistoryPage() {
       key: 'action',
       header: 'Action',
       render: (r) => (
-        <AnimatedButton
-          variant="outline"
-          size="sm"
-          leftIcon={<Eye className="h-3.5 w-3.5" />}
-          onClick={() => navigate(`/app/reports/${r.id}`)}
-        >
-          View Report
-        </AnimatedButton>
+        <div className="flex flex-wrap items-center gap-2">
+          {r.repairPlan && (
+            <AnimatedButton
+              size="sm"
+              leftIcon={<Wrench className="h-3.5 w-3.5" />}
+              onClick={() => setRepairModalRecord(r)}
+            >
+              {r.repairPlan.repairedStoragePath
+                ? 'Repaired Video'
+                : r.repairPlan.status.toUpperCase() === 'NOT_REPAIRABLE'
+                  ? 'Blocked Reason'
+                  : 'Repair Plan'}
+            </AnimatedButton>
+          )}
+          <AnimatedButton
+            variant="outline"
+            size="sm"
+            leftIcon={<Eye className="h-3.5 w-3.5" />}
+            onClick={() => navigate(`/app/reports/${r.id}`)}
+          >
+            View Report
+          </AnimatedButton>
+        </div>
       ),
     },
   ];
 
   return (
     <DashboardLayout>
-      <PageTransition className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl font-extrabold text-[#0F172A] sm:text-2xl">
-                Moderation History
-              </h2>
-              {showDemoData && <StatusBadge status="DEMO DATA" size="md" />}
-            </div>
-            <p className="mt-1 text-sm text-[#64748B]">
-              Search, filter, sort, and inspect structured moderation logs.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <AnimatedButton
-              variant="outline"
-              size="sm"
-              leftIcon={
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${loadingRecords ? 'animate-spin' : ''}`}
-                />
-              }
-              onClick={() => void refreshRecords()}
-            >
-              Refresh
-            </AnimatedButton>
-            <AnimatedButton size="sm" onClick={() => navigate('/app/scanner')}>
-              New Scan
-            </AnimatedButton>
-          </div>
-        </div>
+      <PageTransition>
+        <StudioHeroScene
+          photoSrc="/photos/history-studio.jpg"
+          sceneWord="ARCHIVE"
+          eyebrow="Verification Archive Vault"
+          title="Moderation History"
+          subtitle="Review Approved, Blocked, and selective AI-Repaired uploads with downloadable repaired videos and full diagnostic timelines."
+          iconSrc="/photos/icon-vault.png"
+          compact
+          actions={
+            <>
+              <AnimatedButton
+                variant="outline"
+                size="sm"
+                leftIcon={
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${loadingRecords ? 'animate-spin' : ''}`}
+                  />
+                }
+                onClick={() => void refreshRecords()}
+              >
+                Refresh
+              </AnimatedButton>
+              <AnimatedButton
+                variant="lowkey"
+                size="sm"
+                onClick={() => navigate('/app/scanner')}
+              >
+                New Scan
+              </AnimatedButton>
+            </>
+          }
+        />
+
+        <div className="mx-auto max-w-7xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
 
         {/* Search & Filters */}
         <GlassCard padding="sm">
@@ -227,7 +261,7 @@ export function ModerationHistoryPage() {
             </div>
 
             <div className="flex items-center gap-2 md:col-span-3">
-              <Calendar className="hidden h-4 w-4 shrink-0 text-[#64748B] sm:block" />
+              <Calendar className="hidden h-4 w-4 shrink-0 text-[#C8B9A6] sm:block" />
               <FilterDropdown
                 value={dateFilter}
                 onChange={setDateFilter}
@@ -244,7 +278,7 @@ export function ModerationHistoryPage() {
                   type="button"
                   onClick={resetFilters}
                   title="Clear all filters"
-                  className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]/40"
+                  className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border border-[#EDE3D5]/15 bg-[#151311] px-3 text-xs font-semibold text-red-400 hover:bg-red-500/10"
                 >
                   <FilterX className="h-4 w-4" />
                 </button>
@@ -253,32 +287,84 @@ export function ModerationHistoryPage() {
           </div>
         </GlassCard>
 
+        {repairPlanError && (
+          <div className="rounded-2xl border border-[#D2AA77]/35 bg-[#D2AA77]/12 p-4 text-xs text-[#E6C79C]">
+            <p className="font-bold">Repair information unavailable</p>
+            <p className="mt-1">{repairPlanError}</p>
+          </div>
+        )}
+
         {/* Table */}
         <DataTable
           data={filteredRecords}
           columns={columns}
           rowKey={(r) => r.id}
-          loading={loadingRecords && !showDemoData}
+          loading={loadingRecords}
           pageSize={6}
           compact={settings.preferences.compactTables}
           emptyTitle={
-            showDemoData
+            hasActiveFilters
               ? 'No matching moderation records'
               : 'No moderation uploads yet'
           }
           emptyDescription={
-            showDemoData
+            hasActiveFilters
               ? 'No records matched your search or filter combination.'
-              : 'Upload an image, video, audio file, or text in the Content Scanner to see your Supabase records here.'
+              : 'Upload an image, video, audio file, or text in the Content Scanner to see your history here.'
           }
           emptyActionLabel={
-            showDemoData ? 'Reset Filters' : 'Open Content Scanner'
+            hasActiveFilters ? 'Reset Filters' : 'Open Content Scanner'
           }
           onEmptyAction={() => {
-            if (showDemoData) resetFilters();
+            if (hasActiveFilters) resetFilters();
             else navigate('/app/scanner');
           }}
         />
+
+        <Modal
+          open={Boolean(repairModalRecord)}
+          onClose={() => setRepairModalRecord(null)}
+          title={
+            repairModalRecord
+              ? `Repair Details — ${repairModalRecord.contentName}`
+              : 'AI Content Repair'
+          }
+          description="Exact visual blur and audio mute steps applied for safety compliance."
+          size="lg"
+          footer={
+            <div className="flex items-center gap-2">
+              {repairModalRecord && (
+                <AnimatedButton
+                  size="sm"
+                  onClick={() => {
+                    const id = repairModalRecord.id;
+                    setRepairModalRecord(null);
+                    navigate(`/app/reports/${id}`);
+                  }}
+                >
+                  Open Full Report
+                </AnimatedButton>
+              )}
+              <AnimatedButton
+                variant="outline"
+                size="sm"
+                onClick={() => setRepairModalRecord(null)}
+              >
+                Close
+              </AnimatedButton>
+            </div>
+          }
+        >
+          {repairModalRecord?.repairPlan && (
+            <ContentRepairPlanCard plan={repairModalRecord.repairPlan} />
+          )}
+          {repairModalRecord?.crossModalReport && (
+            <div className="mt-4">
+              <CrossModalReportCard report={repairModalRecord.crossModalReport} compact />
+            </div>
+          )}
+        </Modal>
+        </div>
       </PageTransition>
     </DashboardLayout>
   );

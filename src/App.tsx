@@ -11,7 +11,6 @@ import { ToastNotificationContainer } from './components/ToastNotification';
 import { AppProvider } from './hooks/useAppContext';
 import { AuthProvider } from './hooks/useAuth';
 import { AnalyticsPage } from './pages/AnalyticsPage';
-import { ApiIntegrationPage } from './pages/ApiIntegrationPage';
 import { ContentScannerPage } from './pages/ContentScannerPage';
 import { DashboardOverviewPage } from './pages/DashboardOverviewPage';
 import { DocumentationPage } from './pages/DocumentationPage';
@@ -20,7 +19,6 @@ import { HelpSupportPage } from './pages/HelpSupportPage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { ModerationHistoryPage } from './pages/ModerationHistoryPage';
-import { ModerationPoliciesPage } from './pages/ModerationPoliciesPage';
 import { ModerationReportPage } from './pages/ModerationReportPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -93,19 +91,11 @@ function AnimatedRoutes() {
         />
         <Route
           path="/app/policies"
-          element={
-            <ProtectedRoute>
-              <ModerationPoliciesPage />
-            </ProtectedRoute>
-          }
+          element={<Navigate to="/app" replace />}
         />
         <Route
           path="/app/api"
-          element={
-            <ProtectedRoute>
-              <ApiIntegrationPage />
-            </ProtectedRoute>
-          }
+          element={<Navigate to="/app" replace />}
         />
         <Route
           path="/app/settings"
