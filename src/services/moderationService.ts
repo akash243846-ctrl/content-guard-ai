@@ -323,6 +323,7 @@ function mapUploadRowToRecord(row: RawUploadRow): ModerationRecord {
 
   return {
     id: row.id,
+    userId: row.user_id,
     hasModerationResult,
     contentName: row.content_name,
     contentType: row.content_type,
@@ -466,6 +467,10 @@ export function deriveVideoModalityBreakdown(
             reason: String(fr.reason ?? ''),
             flagged,
             categories: cats,
+            storagePath:
+              typeof fr.storage_path === 'string' && fr.storage_path.trim()
+                ? fr.storage_path.trim()
+                : null,
           };
         }
       )

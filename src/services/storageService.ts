@@ -100,3 +100,93 @@ export async function createPrivateSignedUrl(
   }
   return data.signedUrl;
 }
+
+/**
+ * Fetches temporary signed URLs (10 min) for extracted video frame JPEGs stored
+ * in the private `extracted-frames` bucket under `<userId>/<uploadId>/frames/`.
+ * Returns a map keyed by 1-indexed frame number.
+ */
+export async function fetchExtractedFrameSignedUrls(params: {
+  userId: string;
+  uploadId: string;
+  frameNumbers: number[];
+  explicitPathsByFrame?: Record<number, string>;
+  expiresInSeconds?: number;
+}): Promise<Record<number, string>> {
+  const {
+    userId,
+    uploadId,
+    frameNumbers,
+    explicitPathsByFrame = {},
+    expiresInSeconds = 600,
+  } = params;
+
+  if (!supabase || !userId || !uploadId || frameNumbers.length === 0) {
+    return {};
+  }
+
+  const folder = `${userId}/${uploadId}/frames`;
+  const pathByFrame = new Map<number, string>();
+
+  for (const num of frameNumbers) {
+    const explicit = explicitPathsByFrame[num]?.trim().replace(/^\/+/, '');
+    if (explicit) {
+      pathByFrame.set(num, explicit);
+    }
+  }
+
+  // List actual objects in user's folder when explicit paths weren't persisted
+  if (pathByFrame.size < frameNumbers.length) {
+    const { data: listed } = await supabase.storage
+      .from('extracted-frames')
+      .list(folder, {
+        limit: 120,
+        sortBy: { column: 'name', order: 'asc' },
+      });
+
+    if (Array.isArray(listed) && listed.length > 0) {
+      for (const obj of listed) {
+        const name = obj?.name ?? '';
+        const match = name.match(/frame_(\d+)\./i);
+        if (match) {
+          const parsedNum = Number(match[1]);
+          if (Number.isFinite(parsedNum) && !pathByFrame.has(parsedNum)) {
+            pathByFrame.set(parsedNum, `${folder}/${name}`);
+          }
+        }
+      }
+    }
+  }
+
+  // Deterministic fallback matching media-worker naming (`frame_%04d.jpg`)
+  for (const num of frameNumbers) {
+    if (!pathByFrame.has(num)) {
+      pathByFrame.set(
+        num,
+        `${folder}/frame_${String(num).padStart(4, '0')}.jpg`
+      );
+    }
+  }
+
+  const entries = Array.from(pathByFrame.entries());
+  const paths = entries.map(([, path]) => path);
+  if (paths.length === 0) return {};
+
+  const { data, error } = await supabase.storage
+    .from('extracted-frames')
+    .createSignedUrls(paths, expiresInSeconds);
+
+  if (error || !Array.isArray(data)) {
+    return {};
+  }
+
+  const result: Record<number, string> = {};
+  data.forEach((item, idx) => {
+    const frameNum = entries[idx]?.[0];
+    if (frameNum && item?.signedUrl) {
+      result[frameNum] = item.signedUrl;
+    }
+  });
+
+  return result;
+}

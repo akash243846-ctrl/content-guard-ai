@@ -96,6 +96,7 @@ export interface VideoFrameCheckItem {
   reason: string;
   flagged: boolean;
   categories: string[];
+  storagePath?: string | null;
 }
 
 export interface VideoModalityBreakdown {
@@ -148,6 +149,7 @@ export interface VideoTimestampFinding {
 
 export interface ModerationRecord {
   id: string;
+  userId?: string;
   contentName: string;
   contentType: ContentType;
   fileSizeBytes: number | null;
